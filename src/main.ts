@@ -4,10 +4,11 @@ import './style.css';
 import { load, persist, replace, fresh, parse, Move } from './core/save';
 import { BOOSTER, Booster, CAMPAIGN, CLOTHS, GOALS, MAX_UP, claimable, current, reward, starCount, starsFor, today, upgradePrice } from './core/progress';
 import { INTRO } from './core/generator';
+import { encode } from './core/codec';
 import { levelFor, pictureOf } from './core/levels';
 import { Level, Puzzle } from './core/puzzle';
 import { COLORS } from './core/palette';
-import { CHAPTERS } from './data/motifs';
+import { pageName } from './data/motifs';
 import { BoardView } from './view/board';
 import { SKINS, drawAnt } from './view/ant';
 import { setAudio, sfx } from './ui/audio';
@@ -71,11 +72,10 @@ function home(page: HTMLElement): void {
 
 function album(page: HTMLElement): void {
   const col = el('div', { class: 'col' }), now = current(save); let anchor: HTMLElement | null = null;
-  const rounds = ['', ' II', ' III'];
-  for (let ch = 0; ch < 24; ch++) {
-    const c = CHAPTERS[ch % 8], from = ch * 10 + 1;
+  for (let ch = 0; ch < CAMPAIGN / 10; ch++) {
+    const from = ch * 10 + 1;
     const done = Array.from({ length: 10 }, (_, i) => save.stars[from + i]).filter(Boolean).length;
-    const card = el('section', { class: 'card' }, el('h2', {}, c.name + rounds[Math.floor(ch / 8)], el('small', {}, `${done}/10`)));
+    const card = el('section', { class: 'card' }, el('h2', {}, pageName(ch), el('small', {}, `${done}/10`)));
     if (from > now) card.append(el('p', { attrs: { style: 'margin:0;color:var(--soft)' } }, `Öffnet sich ab Level ${from}.`));
     else card.append(el('div', { class: 'grid' }, ...Array.from({ length: 10 }, (_, i) => {
       const n = from + i, st = save.stars[n];
@@ -177,16 +177,20 @@ function start(id: string): void {
 }
 function open(id: string): void { game?.close(); backs = []; document.querySelector('.toast')?.remove(); game = new Game(id); }
 
+/** Prüfsumme über Bild und Trupps. */
+function signature(l: Level): number { let h = 7; for (const ch of encode(l)) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0; return h; }
+
 class Game {
-  private p: Puzzle; private view: BoardView; private level: Level;
+  private p: Puzzle; private view: BoardView; private level: Level; private sig: number;
   private moves: Move[] = []; private undos = 0; private helps = 0; private ended = false;
   private bar = el('i'); private tools = el('div', { class: 'tools' }); private stage = el('div', { class: 'play' });
   private queued = -1; private timer: number;
   constructor(readonly id: string) {
-    this.level = levelFor(id); this.p = new Puzzle(this.level);
+    this.level = levelFor(id); this.sig = signature(this.level); this.p = new Puzzle(this.level);
     const cv = el('canvas', { attrs: { 'aria-label': 'Spielfeld' } });
     const run = save.run;
-    if (run && run.id === id) this.restore(run.moves, run.undos, run.helps);
+    // Hat sich das Level durch ein Update geändert, passen die alten Züge nicht mehr.
+    if (run && run.id === id && (run.sig === this.sig || (run.sig === undefined && +id <= 240))) this.restore(run.moves, run.undos, run.helps);
     this.stage.append(cv);
     const fast = el('button', { class: `ib ${save.opt.fast ? 'on' : ''}`, label: 'Doppeltes Tempo', on: () => { save.opt.fast = this.view.fast = !save.opt.fast; fast.classList.toggle('on', save.opt.fast); persist(); } }, icon('fast'));
     app.replaceChildren(el('header', { class: 'top play-top' }, el('button', { class: 'ib', label: 'Zurück', on: () => show('home') }, icon('back')),
@@ -215,7 +219,7 @@ class Game {
     if (this.p.won) { this.p = new Puzzle(this.level); return; }
     this.moves = [...moves]; this.undos = undos; this.helps = helps;
   }
-  private log(m: Move): void { this.moves.push(m); save.run = { id: this.id, moves: this.moves, undos: this.undos, helps: this.helps }; persist(); }
+  private log(m: Move): void { this.moves.push(m); save.run = { id: this.id, sig: this.sig, moves: this.moves, undos: this.undos, helps: this.helps }; persist(); }
 
   private intro(): void {
     const n = +this.id;

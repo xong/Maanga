@@ -3,7 +3,7 @@
  * passend zugeschnittenen Trupps einmal komplett abgetragen. Diese Reihenfolge
  * wird dann auf die Spalten verteilt und zur Sicherheit noch einmal nachgespielt.
  */
-import { MOTIFS } from '../data/motifs';
+import { motifFor } from '../data/motifs';
 import { Level, Puzzle, Squad } from './puzzle';
 import { rasterize } from './raster';
 import { Rng } from './rng';
@@ -38,9 +38,8 @@ export function specFor(no: number): Spec {
 }
 
 function paint(no: number, spec: Spec, rng: Rng): { name: string; grid: string[] } {
-  const motif = MOTIFS[(no - 1) % MOTIFS.length], n = spec.size;
+  const { motif, round } = motifFor(no), n = spec.size;
   const grid = rasterize(motif.art, n);
-  const round = Math.floor((no - 1) / MOTIFS.length);
   const used = new Set(grid);
   const bg = motif.bg[round % motif.bg.length];
   const alt = [...motif.bg, 'c', 's', 'l', 'n', 'e'].find(c => c !== bg && !used.has(c)) ?? 'w';

@@ -11,7 +11,7 @@ npm ci
 npm run dev      # Entwicklungsserver
 npm test         # Regeln und Lösbarkeit aller Level
 npm run build    # Browser-Version nach dist/
-npm run bake     # Kampagne neu berechnen (etwa zwei Minuten)
+npm run bake     # Kampagne neu berechnen (nur fehlende Level, alles mit `-- --all`)
 ```
 
 | Pfad | Inhalt |

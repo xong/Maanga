@@ -13,7 +13,7 @@ export interface Save {
   claimed: string[];
   seen: string[];
   opt: { sound: boolean; music: boolean; vibrate: boolean; symbols: boolean; calm: boolean; fast: boolean };
-  run: { id: string; moves: Move[]; undos: number; helps: number } | null;
+  run: { id: string; sig?: number; moves: Move[]; undos: number; helps: number } | null;
 }
 const KEY = 'kruemelvolk';
 export const fresh = (): Save => ({

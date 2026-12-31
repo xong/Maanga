@@ -1,6 +1,7 @@
 /** Belohnungen, Preise und Erfolge. */
 import type { Save } from './save';
-export const CAMPAIGN = 240;
+export { CAMPAIGN } from '../data/motifs';
+import { MOTIFS } from '../data/motifs';
 export const reward = (diff: number, stars: number, first: boolean) => first ? [10, 14, 22, 35][diff] + stars * 3 : 4;
 export const starsFor = (undos: number, helps: number) => helps === 0 && undos <= 1 ? 3 : helps <= 1 && undos <= 4 ? 2 : 1;
 export const BOOSTER = {
@@ -23,8 +24,8 @@ interface Goal { id: string; name: string; text: string; goal: number; prize: nu
 const series = (id: string, unit: string, value: Goal['value'], steps: [number, string, number][]): Goal[] =>
   steps.map(([goal, name, prize]) => ({ id: id + goal, name, text: `${goal.toLocaleString('de-DE')} ${unit}`, goal, prize, value }));
 export const GOALS: Goal[] = [
-  ...series('l', 'Level geschafft', doneCount, [[5, 'Erste Krümel', 20], [25, 'Fleißiges Volk', 50], [80, 'Album Nummer eins', 120], [160, 'Halbe Ewigkeit', 200], [240, 'Königin der Bilder', 400]]),
-  ...series('s', 'Sterne gesammelt', starCount, [[30, 'Sternenstaub', 30], [150, 'Sternenhimmel', 100], [450, 'Milchstraße', 250]]),
+  ...series('l', 'Level geschafft', doneCount, [[5, 'Erste Krümel', 20], [25, 'Fleißiges Volk', 50], [80, 'Album Nummer eins', 120], [160, 'Halbe Ewigkeit', 200], [240, 'Königin der Bilder', 400], [365, 'Ein Bild für jeden Tag', 500], [490, 'Lebenswerk', 800]]),
+  ...series('s', 'Sterne gesammelt', starCount, [[30, 'Sternenstaub', 30], [150, 'Sternenhimmel', 100], [450, 'Milchstraße', 250], [1200, 'Ferne Galaxien', 600]]),
   ...series('p', 'Steinchen getragen', s => s.stats.pixels, [[2000, 'Kleine Lasten', 25], [20000, 'Schwertransport', 80], [80000, 'Berge versetzt', 200]]),
   ...series('f', 'Level mit drei Sternen', s => s.stats.perfect, [[10, 'Sauber geplant', 40], [60, 'Meisterplan', 150]]),
   ...series('d', 'Tagesbilder gelöst', s => Object.keys(s.daily).length, [[3, 'Guten Morgen', 30], [14, 'Zwei Wochen', 100], [50, 'Stammgast', 250]]),
@@ -35,5 +36,5 @@ export function today(d = new Date()): string { return `${d.getFullYear()}-${Str
 /** Jeder Tag bekommt eine feste Levelnummer außerhalb der Kampagne. */
 export function dailyNo(date: string): number {
   const days = Math.round(Date.parse(date + 'T00:00:00Z') / 864e5);
-  return 100000 + (days * 37) % 80 + (days % 1000) * 80;
+  return 180000 + (days * 37) % MOTIFS.length + 1 + (days % 1000) * MOTIFS.length;
 }

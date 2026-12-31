@@ -1,6 +1,6 @@
 {
   "name": "pixelvolk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Ruhiges Pixel-Rätsel mit Ameisen, ohne Werbung",
   "scripts": {
     "test": "vitest run",

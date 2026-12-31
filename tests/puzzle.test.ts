@@ -3,6 +3,7 @@ import data from '../src/data/levels.json';
 import { decode, encode } from '../src/core/codec';
 import { generate } from '../src/core/generator';
 import { Level, Puzzle } from '../src/core/puzzle';
+import { MOTIFS, motifFor, pageName } from '../src/data/motifs';
 import { fresh, parse } from '../src/core/save';
 import { current, dailyNo, starsFor } from '../src/core/progress';
 import { levelFor } from '../src/core/levels';
@@ -21,8 +22,8 @@ function solve(l: Level): Puzzle {
 const tiny = (cells: number[], cols: Level['cols'], extra: Partial<Level> = {}): Level => ({ name: 't', w: 3, h: 3, palette: ['r', 'b'], cells, ice: [], key: -1, cols, slots: 2, diff: 0, ...extra });
 
 describe('Kampagne', () => {
-  it('hat 240 lösbare Level mit stimmigen Truppgrößen', () => {
-    expect(levels.length).toBe(240);
+  it('hat 490 lösbare Level mit stimmigen Truppgrößen', () => {
+    expect(levels.length).toBe(490);
     for (const l of levels) {
       l.palette.forEach((_, c) => {
         const need = l.cells.filter(v => v === c).length + l.ice.filter(i => l.cells[i] === c).length;
@@ -33,10 +34,16 @@ describe('Kampagne', () => {
   });
   it('übersteht Kodieren und Dekodieren', () => { for (const t of data as string[]) expect(encode(decode(t))).toBe(t); });
   it('erzeugt Endloslevel und Tagesbilder lösbar', () => {
-    for (const id of ['241', '300', '2027-01-01', '2027-02-28']) expect(solve(levelFor(id)).won).toBe(true);
+    for (const id of ['491', '640', '2027-01-01', '2027-02-28']) expect(solve(levelFor(id)).won).toBe(true);
     expect(dailyNo('2027-01-01')).not.toBe(dailyNo('2027-01-02'));
     expect(encode(generate(99, 3)!)).toBe(encode(generate(99, 3)!));
   });
+});
+it('Album und Kampagne nennen dieselben Motive', () => {
+  expect(MOTIFS.length).toBe(180); expect(new Set(MOTIFS.map(m => m.name)).size).toBe(180);
+  levels.forEach((l, i) => expect(l.name).toBe(motifFor(i + 1).motif.name));
+  const pages = Array.from({ length: 49 }, (_, i) => pageName(i));
+  expect(new Set(pages).size).toBe(49); expect([pages[0], pages[24], pages[48]]).toEqual(['Obstgarten', 'Unter Wasser', 'Musikzimmer III']);
 });
 describe('Regeln', () => {
   const ring = [0, 0, 0, 0, 1, 0, 0, 0, 0];
