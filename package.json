@@ -1,0 +1,25 @@
+{
+  "name": "pixelvolk",
+  "version": "1.0.0",
+  "description": "Ruhiges Pixel-Rätsel mit Ameisen, ohne Werbung",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "bake": "tsx tools/bake.ts",
+    "sheet": "tsx tools/sheet.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^6.0.1",
+    "@fontsource/grandstander": "^6.0.2"
+  },
+  "private": "true",
+  "type": "module"
+}

@@ -1,0 +1,62 @@
+name: Testen und ausliefern
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: dist
+
+  deploy:
+    needs: build
+    # Nur main wird ausgeliefert, und erst, wenn der Server eingerichtet ist (Variable DEPLOY_HOST).
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    env:
+      HOST: ${{ vars.DEPLOY_HOST }}
+      PORT: ${{ vars.DEPLOY_PORT || '22' }}
+      SSH_USER: ${{ vars.DEPLOY_USER }}
+      TARGET: ${{ vars.DEPLOY_PATH }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: dist
+      - name: SSH vorbereiten
+        env:
+          KEY: ${{ secrets.DEPLOY_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$KEY" > ~/.ssh/deploy; printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts)
+      - name: Hochladen
+        run: |
+          # Schutz davor, versehentlich in ein Hauptverzeichnis zu synchronisieren
+          case "$TARGET" in /*/*/*) ;; *) echo "DEPLOY_PATH muss ein absoluter Pfad mit mindestens drei Ebenen sein."; exit 1;; esac
+          SSH="ssh -i $HOME/.ssh/deploy -p $PORT -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          # Erst neue Dateien, dann die Startseite, zuletzt Altes entfernen
+          rsync -rltz -e "$SSH" --exclude index.html --exclude sw.js dist/ "$SSH_USER@$HOST:$TARGET/"
+          rsync -rltz -e "$SSH" --delete-after --exclude .well-known --exclude .htaccess dist/ "$SSH_USER@$HOST:$TARGET/"

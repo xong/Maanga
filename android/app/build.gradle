@@ -1,0 +1,38 @@
+plugins { id 'com.android.application' }
+
+// Der Signaturschlüssel liegt nie im Repository. Pfad zur keystore.properties per -PsigningProps=...
+def props = new Properties()
+def propsFile = file(findProperty('signingProps') ?: '../keystore.properties')
+if (propsFile.exists()) propsFile.withInputStream { props.load(it) }
+
+android {
+    namespace 'app.kruemelvolk'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.kruemelvolk'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        release {
+            if (props.storeFile) {
+                storeFile new File(propsFile.parentFile, props.storeFile)
+                storePassword props.storePassword
+                keyAlias props.keyAlias
+                keyPassword props.storePassword
+            }
+        }
+    }
+    buildTypes { release { signingConfig props.storeFile ? signingConfigs.release : null } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+// Die gebaute Web-Version (npm run build) wird als Asset eingepackt.
+def copyWeb = tasks.register('copyWeb', Sync) {
+    from('../../dist') { exclude '**/*.woff', 'sw.js' }
+    into 'src/main/assets/www'
+    doFirst { if (!file('../../dist/index.html').exists()) throw new GradleException('Bitte zuerst "npm run build" ausführen.') }
+}
+tasks.named('preBuild') { dependsOn copyWeb }
