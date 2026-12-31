@@ -13,7 +13,7 @@ addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F.map(
 addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('kruemelvolk-')&&n!==V).map(n=>caches.delete(n)))).then(()=>clients.claim())));
 // Seite: erst Netz, dann Cache. Alles andere hat einen Hash im Namen und kommt aus dem Cache.
 addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL(r.url).origin!==location.origin)return;
-if(r.mode==='navigate')e.respondWith(fetch(r).catch(()=>caches.match('./')));else e.respondWith(caches.match(r).then(m=>m||fetch(r)));});
+if(r.mode==='navigate')e.respondWith(fetch(r).catch(()=>caches.match('./',{ignoreVary:true})));else e.respondWith(caches.match(r,{ignoreVary:true}).then(m=>m||fetch(r)));});
 ` });
     },
   };
