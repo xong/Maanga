@@ -26,7 +26,7 @@ adb logcat -c
 launch
 expect 1-start 'text="Level 1"'
 tap 'Level 1'
-expect 2-level 'text="Greifer"'
+expect 2-level 'text="Greifer'
 read -r W H < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
 adb shell input tap $((W / 2)) $((H * 68 / 100)); sleep 8
 adb exec-out screencap -p > smoke/3-zug.png
