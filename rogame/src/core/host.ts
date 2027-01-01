@@ -14,6 +14,8 @@ export interface Game {
   down?(x: number, y: number, id: number): void; move?(x: number, y: number, id: number): void; up?(x: number, y: number, id: number): void;
   /** Mehrere Finger gleichzeitig zulassen; id unterscheidet sie. */
   multi?: boolean;
+  /** Läuft zwar in Echtzeit, wartet aber ohnehin auf den ersten Zug: kein Startschild */
+  instant?: boolean;
   key?(k: string): void;
   state?(): unknown; load?(s: any): void;
   /** Wird nach Erzeugen oder Laden einmal aufgerufen. */
@@ -52,7 +54,7 @@ export class Host {
     setG(this.cv.getContext('2d')!); this.size();
     this.game = f(this);
     if (run && this.game.load) { try { this.game.load(run.state); this.score = run.score; this.hints = run.hints; this.time = run.time; this.hist = run.hist; this.rng.s = run.rs; this.touched = true; } catch { this.rng = new Rng(this.seed); this.game = f(this); this.score = 0; this.hist = []; } }
-    this.ready = !this.game.tick; 
+    this.ready = !this.game.tick || !!this.game.instant; 
     this.game.layout(); this.refresh(); this.onScore(); this.game.start?.();
     const c = this.cv;
     c.addEventListener('pointerdown', e => { if (!this.game.multi && this.ptr !== -1 && e.pointerId !== this.ptr) return; e.preventDefault(); this.ptr = e.pointerId; this.ptrs.add(e.pointerId); try { c.setPointerCapture(e.pointerId); } catch { /* schon losgelassen */ } const p = this.pos(e); this.input('down', p[0], p[1], e.pointerId); });
