@@ -85,3 +85,12 @@ details summary::after{content:'';width:8px;height:8px;border:solid currentColor
 textarea{width:100%;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:10px;font:13px/1.4 monospace;user-select:text;-webkit-user-select:text;resize:none}
 .frame{flex:1;border:0;width:100%;background:#2c5fb3}
 @media(max-height:620px){.status{min-height:24px;line-height:24px;font-size:14px}.tool{min-height:46px}.bar{padding-block:4px}}
+@media(max-width:400px){.ttl b{font-size:16px;white-space:normal;line-height:1.05;hyphens:auto}}
+/* Handy quer: Kopfzeile links, Knöpfe rechts, damit das Spielfeld die volle Höhe bekommt */
+@media(orientation:landscape) and (max-height:520px){
+#app:has(>.playbox){flex-direction:row}
+#app:has(>.playbox)>.bar{width:calc(116px + env(safe-area-inset-left,0px));flex-direction:column;align-items:center;padding:calc(10px + var(--st)) 8px 10px calc(8px + env(safe-area-inset-left,0px));gap:10px}
+#app:has(>.playbox) .ttl{flex:none;text-align:center;padding:0;width:100%}#app:has(>.playbox) .ttl b{white-space:normal;font-size:15px;hyphens:auto}
+#app:has(>.playbox) .score{text-align:center;margin-bottom:auto}
+.playbox{display:grid;grid-template:auto 1fr/1fr auto;min-width:0}.status{grid-area:1/1}.stage{grid-area:2/1}.tools{grid-area:1/2/3/3;flex-direction:column;padding:8px calc(8px + env(safe-area-inset-right,0px)) 8px 4px;justify-content:center}.tool{flex:0 1 60px;width:88px}.status:empty{min-height:8px}
+}
