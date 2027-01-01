@@ -127,7 +127,7 @@ function result(m: Meta, h: Host, r: Result): void {
 // ---------------------------------------------------------------- Krümelvolk läuft als eigenständiges Spiel in einem Rahmen
 function openKruemel(): void {
   sfx.tap(); host?.close(); host = null; backs = []; kruemel = true;
-  app.replaceChildren(el('header', { class: 'bar' }, el('button', { class: 'ib', label: 'Zur Übersicht', on: hub }, icon('back')), el('div', { class: 'ttl' }, el('b', {}, 'Krümelvolk'), el('span', {}, 'Pixel-Rätsel mit Ameisen'))), el('iframe', { class: 'frame', attrs: { src: './kruemelvolk/index.html', title: 'Krümelvolk', allow: 'autoplay; vibrate; clipboard-write' } }));
+  app.replaceChildren(el('header', { class: 'bar kv' }, el('button', { class: 'ib', label: 'Zur Übersicht', on: hub }, icon('back')), el('div', { class: 'ttl' }, el('b', {}, 'Alle Spiele'))), el('iframe', { class: 'frame', attrs: { src: './kruemelvolk/index.html', title: 'Krümelvolk', allow: 'autoplay; vibrate; clipboard-write' } }), el('p', { class: 'turn' }, 'Krümelvolk braucht Platz in der Höhe. Dreh dein Handy bitte hochkant.'));
 }
 
 // ---------------------------------------------------------------- Einstellungen

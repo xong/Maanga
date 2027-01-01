@@ -48,6 +48,6 @@ Den Inhalt von `dist/` auf einen Webserver mit HTTPS legen. Nach dem ersten Besu
 
 ## Krümelvolk
 
-Liegt eine gebaute Krümelvolk-Version unter `public/kruemelvolk/`, erscheint sie automatisch als weiteres Spiel.
+Liegt eine gebaute Krümelvolk-Version unter `public/kruemelvolk/`, erscheint sie automatisch als weiteres Spiel. Übernehmen mit `bash tools/kruemelvolk.sh pfad/zu/dist`, zuletzt Version 1.2.0 (Commit d9b388f).
 
 Lizenzen fremder Teile: `public/lizenzen.txt`.
