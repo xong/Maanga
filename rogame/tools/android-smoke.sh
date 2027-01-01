@@ -12,6 +12,11 @@ expect() {
   for _ in $(seq 20); do
     dump > "smoke/$1.xml"
     if grep -qE "$2" "smoke/$1.xml"; then adb exec-out screencap -p > "smoke/$1.png"; echo "::notice::$1 in Ordnung"; return; fi
+    # Der Emulator ist beim Hochfahren oft überlastet. Meldungen über andere Apps wegtippen, über Rogame nicht.
+    if grep -q "isn't responding" "smoke/$1.xml"; then
+      if grep -q "Rogame isn't responding" "smoke/$1.xml"; then echo "::error::Rogame reagiert nicht"; exit 1; fi
+      tap Wait; sleep 2; launch
+    fi
     sleep 3
   done
   adb exec-out screencap -p > "smoke/$1.png"
