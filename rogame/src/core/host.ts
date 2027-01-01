@@ -11,7 +11,9 @@ export interface Game {
   layout(): void; draw(): void;
   /** Echtzeitspiele: dt in Sekunden, höchstens 1/30. */
   tick?(dt: number): void;
-  down?(x: number, y: number): void; move?(x: number, y: number): void; up?(x: number, y: number): void;
+  down?(x: number, y: number, id: number): void; move?(x: number, y: number, id: number): void; up?(x: number, y: number, id: number): void;
+  /** Mehrere Finger gleichzeitig zulassen; id unterscheidet sie. */
+  multi?: boolean;
   key?(k: string): void;
   state?(): unknown; load?(s: any): void;
   /** Wird nach Erzeugen oder Laden einmal aufgerufen. */
@@ -32,7 +34,10 @@ export class Host {
   think = 500;
   private cv = el('canvas', { attrs: { 'aria-label': 'Spielfeld' } }); private box: HTMLElement; private game!: Game;
   private anims: Anim[] = []; private timers: { t: number; f: () => void }[] = []; private dirty = true; private raf = 0; private last = 0; private clock = 0;
-  private hist: string[] = []; private touched = false; private saveAt = 0; private ro: ResizeObserver; private ptr = -1; private parts: { x: number; y: number; vx: number; vy: number; r: number; c: string; t: number }[] = [];
+  private hist: string[] = []; private touched = false; private saveAt = 0; private ro: ResizeObserver; private ptr = -1; private ptrs = new Set<number>();
+  /** Gerade gedrückte Tasten, für Echtzeitspiele am Rechner */
+  keys = new Set<string>(); held(...k: string[]): boolean { return k.some(x => this.keys.has(x)); }
+  private parts: { x: number; y: number; vx: number; vy: number; r: number; c: string; t: number }[] = [];
   readonly toolbar = el('div', { class: 'tools' }); readonly statusEl = el('div', { class: 'status', attrs: { role: 'status' } });
   onEnd: (r: Result) => void = () => {}; onScore: () => void = () => {};
 
@@ -50,33 +55,35 @@ export class Host {
     this.ready = !this.game.tick; 
     this.game.layout(); this.refresh(); this.onScore(); this.game.start?.();
     const c = this.cv;
-    c.addEventListener('pointerdown', e => { if (this.ptr !== -1 && e.pointerId !== this.ptr) return; e.preventDefault(); this.ptr = e.pointerId; try { c.setPointerCapture(e.pointerId); } catch { /* schon losgelassen */ } const p = this.pos(e); this.input('down', p[0], p[1]); });
-    c.addEventListener('pointermove', e => { if (e.pointerId === this.ptr || (this.ptr === -1 && e.pointerType === 'mouse' && this.meta.hover)) { const p = this.pos(e); this.input('move', p[0], p[1]); } });
-    const end = (e: PointerEvent) => { if (e.pointerId !== this.ptr) return; this.ptr = -1; const p = this.pos(e); this.input('up', p[0], p[1]); };
+    c.addEventListener('pointerdown', e => { if (!this.game.multi && this.ptr !== -1 && e.pointerId !== this.ptr) return; e.preventDefault(); this.ptr = e.pointerId; this.ptrs.add(e.pointerId); try { c.setPointerCapture(e.pointerId); } catch { /* schon losgelassen */ } const p = this.pos(e); this.input('down', p[0], p[1], e.pointerId); });
+    c.addEventListener('pointermove', e => { if (this.ptrs.has(e.pointerId) || (this.ptr === -1 && e.pointerType === 'mouse' && this.meta.hover)) { const p = this.pos(e); this.input('move', p[0], p[1], e.pointerId); } });
+    const end = (e: PointerEvent) => { if (!this.ptrs.delete(e.pointerId)) return; if (e.pointerId === this.ptr) this.ptr = -1; const p = this.pos(e); this.input('up', p[0], p[1], e.pointerId); };
     c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
-    addEventListener('keydown', this.onKey); document.addEventListener('visibilitychange', this.onHide); addEventListener('pagehide', this.onHide);
+    addEventListener('keydown', this.onKey); addEventListener('keyup', this.offKey); addEventListener('blur', this.blur); document.addEventListener('visibilitychange', this.onHide); addEventListener('pagehide', this.onHide);
     this.ro.observe(this.box);
     if (!this.manual) { this.last = performance.now(); const loop = (t: number) => { this.raf = requestAnimationFrame(loop); const dt = Math.min(100, t - this.last); this.last = t; this.step(dt); }; this.raf = requestAnimationFrame(loop); }
     else this.step(0);
   }
   close(): void {
-    this.store(); cancelAnimationFrame(this.raf); this.ro.disconnect(); removeEventListener('keydown', this.onKey); document.removeEventListener('visibilitychange', this.onHide); removeEventListener('pagehide', this.onHide);
+    this.store(); cancelAnimationFrame(this.raf); this.ro.disconnect(); removeEventListener('keydown', this.onKey); removeEventListener('keyup', this.offKey); removeEventListener('blur', this.blur); document.removeEventListener('visibilitychange', this.onHide); removeEventListener('pagehide', this.onHide);
     this.timers = []; this.anims = []; this.ended = true;
   }
   private pos(e: PointerEvent): [number, number] { const r = this.cv.getBoundingClientRect(); return [(e.clientX - r.left) * this.w / r.width, (e.clientY - r.top) * this.h / r.height]; }
-  input(k: 'down' | 'move' | 'up', x: number, y: number): void {
+  input(k: 'down' | 'move' | 'up', x: number, y: number, id = 1): void {
     if (this.ended || this.paused) return;
     if (!this.ready) { if (k !== 'down') return; this.ready = true; }
     if (this.lock || (this.anims.some(a => a.block) && k === 'down')) return;
-    this.game[k]?.(x, y); this.dirty = true;
+    this.game[k]?.(x, y, id); this.dirty = true;
   }
   private onKey = (e: KeyboardEvent) => {
     if (this.ended || document.querySelector('.veil') || e.ctrlKey || e.metaKey || e.altKey) return;
     if (this.paused) return;
     if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
     if (this.lock || this.anims.some(a => a.block)) return;
-    this.key(e.key);
+    if (this.game.tick) { this.keys.add(e.key); if (e.repeat) return; } this.key(e.key);
   };
+  private offKey = (e: KeyboardEvent) => { this.keys.delete(e.key); };
+  private blur = () => { this.keys.clear(); };
   key(k: string): void { if (!this.ready) { this.ready = true; } this.game.key?.(k); this.dirty = true; }
   private onHide = () => { if (document.hidden) { this.store(); if (this.game.tick && this.ready && !this.ended) this.pause(); } };
   /** Echtzeitspiel anhalten, bis getippt wird. */
