@@ -23,4 +23,4 @@ if(r.mode==='navigate')e.respondWith(fetch(r).catch(async()=>await c()||caches.m
     },
   };
 }
-export default defineConfig({ base: './', server: { hmr: false }, build: { target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 900 }, plugins: [offline()] });
+export default defineConfig({ define: { __KRUEMEL__: existsSync('public/kruemelvolk/index.html') }, base: './', server: { hmr: false }, build: { target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 900 }, plugins: [offline()] });

@@ -16,6 +16,7 @@ let host: Host | null = null, backs: (() => void)[] = [], filter: Cat | 'alle' |
 function theme(): void {
   const d = save.opt.theme === 'dark' || (save.opt.theme === 'auto' && dark.matches);
   document.documentElement.dataset.theme = d ? 'dark' : 'light'; setDark(d); document.querySelector('meta[name=theme-color]')?.setAttribute('content', d ? '#0f1c22' : '#eef3f4'); host?.redraw();
+  (window as unknown as { RogameApp?: { theme(d: boolean): void } }).RogameApp?.theme(d);
 }
 dark.addEventListener('change', theme);
 
@@ -37,20 +38,21 @@ function tileOf(m: Meta): HTMLElement {
   const run = loadRun(m.id);
   return el('button', { class: 'gt', on: () => { sfx.tap(); intro(m); } }, art(m), el('span', {}, m.name), !!run && el('i', { class: 'dot', attrs: { title: 'Angefangen' } }));
 }
+declare const __KRUEMEL__: boolean; const KR = __KRUEMEL__;
 function kruemelTile(): HTMLElement { const a = el('div', { class: 'art', style: 'background:#2c5fb3' }, el('img', { attrs: { src: './kruemelvolk/icon-192.png', alt: '' } })); return el('button', { class: 'gt', on: openKruemel }, a, el('span', {}, 'Krümelvolk')); }
 
 function hub(): void {
   host?.close(); host = null; backs = []; kruemel = false; document.title = 'Rogame';
   const grid = el('div', { class: 'grid' }), head = el('h2', {}), list = el('section', {}, head, grid);
   const extra = el('div', {}), chips = el('div', { class: 'chips', attrs: { role: 'tablist' } });
-  const input = el('input', { attrs: { type: 'search', placeholder: '101 Spiele durchsuchen', 'aria-label': 'Spiele suchen', enterkeyhint: 'search' } }); input.value = query;
+  const input = el('input', { attrs: { type: 'search', placeholder: `${GAMES.length + (KR ? 1 : 0)} Spiele durchsuchen`, 'aria-label': 'Spiele suchen', enterkeyhint: 'search' } }); input.value = query;
   const fill = () => {
     const q = norm(query.trim());
     const hit = GAMES.filter(m => q ? norm(m.name + ' ' + (m.also ?? '') + ' ' + CATS[m.cat].name).includes(q) : filter === 'alle' || (filter === 'fav' ? save.fav.includes(m.id) : m.cat === filter));
     extra.style.display = q || filter !== 'alle' ? 'none' : ''; chips.style.display = q ? 'none' : '';
-    const kr = q ? norm('Krümelvolk Ameisen Pixel Ants').includes(q) : filter === 'alle' || filter === 'tueftel';
+    const kr = KR && (q ? norm('Krümelvolk Ameisen Pixel Ants').includes(q) : filter === 'alle' || filter === 'tueftel');
     head.textContent = q ? 'Treffer' : filter === 'alle' ? 'Alle Spiele' : filter === 'fav' ? 'Favoriten' : CATS[filter].name; head.append(el('small', {}, String(hit.length + (kr ? 1 : 0))));
-    if (!q && filter === 'alle') grid.replaceChildren(kruemelTile(), ...(Object.keys(CATS) as Cat[]).flatMap(c => hit.filter(m => m.cat === c).map(tileOf))); else grid.replaceChildren(...(kr ? [kruemelTile()] : []), ...hit.map(tileOf));
+    if (!q && filter === 'alle') grid.replaceChildren(...(kr ? [kruemelTile()] : []), ...(Object.keys(CATS) as Cat[]).flatMap(c => hit.filter(m => m.cat === c).map(tileOf))); else grid.replaceChildren(...(kr ? [kruemelTile()] : []), ...hit.map(tileOf));
     if (!hit.length && !kr) grid.append(el('p', { class: 'empty' }, q ? 'Kein Spiel gefunden. Versuch es mit einem anderen Namen, auch englische klappen.' : 'Noch keine Favoriten. Öffne ein Spiel und tippe auf das Herz.'));
     chips.replaceChildren(...(['alle', 'fav', ...Object.keys(CATS)] as (Cat | 'alle' | 'fav')[]).map(c => el('button', { class: 'chip' + (c === filter ? ' on' : ''), style: c in CATS ? `--cc:${CATS[c as Cat].color}` : '', attrs: { role: 'tab', 'aria-selected': String(c === filter) }, on: () => { filter = c; sfx.tap(); fill(); } }, c === 'alle' ? 'Alle' : c === 'fav' ? 'Favoriten' : CATS[c].name)));
   };

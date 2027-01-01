@@ -1,0 +1,11 @@
+<resources>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">@bool/hell</item>
+    </style>
+    <bool name="hell">true</bool>
+    <color name="bg">#EEF3F4</color>
+    <color name="icon">#13262F</color>
+</resources>
