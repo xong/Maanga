@@ -229,6 +229,8 @@ export const MOTIFS: Motif[] = CHAPTERS.flatMap(c => c.motifs);
  */
 const FIRST = 240, OLD = 80, NEW = MOTIFS.length - OLD;
 export const CAMPAIGN = 490;
+/** Danach folgen 180 Meisterbilder, aus denen Endlosmodus und Tagesbild schöpfen. */
+export const BONUS = MOTIFS.length;
 export function motifFor(no: number): { motif: Motif; round: number } {
   const i = no - 1;
   if (no <= FIRST) return { motif: MOTIFS[i % OLD], round: Math.floor(i / OLD) };

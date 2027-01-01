@@ -1,13 +1,15 @@
 /** Belohnungen, Preise und Erfolge. */
 import type { Save } from './save';
-export { CAMPAIGN } from '../data/motifs';
-import { MOTIFS } from '../data/motifs';
-export const reward = (diff: number, stars: number, first: boolean) => first ? [10, 14, 22, 35][diff] + stars * 3 : 4;
-export const starsFor = (undos: number, helps: number) => helps === 0 && undos <= 1 ? 3 : helps <= 1 && undos <= 4 ? 2 : 1;
+export { CAMPAIGN, BONUS } from '../data/motifs';
+import { BONUS, CAMPAIGN } from '../data/motifs';
+export const reward = (diff: number, stars: number, first: boolean) => first ? [8, 15, 28, 45][diff] + stars * 3 : 4;
+export const starsFor = (undos: number, helps: number) => helps + undos === 0 ? 3 : helps + undos <= 2 ? 2 : 1;
+/** So oft darf man je Level einen Zug zurücknehmen und Hilfen einsetzen. */
+export const MAX_UNDO = 3, MAX_HELP = 2;
 export const BOOSTER = {
-  slot: { name: 'Zusatzplatz', price: 30, text: 'Ein weiterer Nestplatz für dieses Level.' },
-  grab: { name: 'Greifer', price: 30, text: 'Holt einen beliebigen Trupp aus der Schlange, auch von ganz hinten.' },
-  fly: { name: 'Flugameisen', price: 40, text: 'Ein wartender Trupp fliegt los und holt seine Steinchen sogar von innen.' },
+  slot: { name: 'Zusatzplatz', price: 50, text: 'Ein weiterer Nestplatz für dieses Level.' },
+  grab: { name: 'Greifer', price: 50, text: 'Holt einen beliebigen Trupp aus der Schlange, auch von ganz hinten.' },
+  fly: { name: 'Flugameisen', price: 70, text: 'Ein wartender Trupp fliegt los und holt seine Steinchen sogar von innen.' },
 } as const;
 export type Booster = keyof typeof BOOSTER;
 export const MAX_UP = 6;
@@ -33,8 +35,8 @@ export const GOALS: Goal[] = [
 export const claimable = (s: Save) => GOALS.filter(g => g.value(s) >= g.goal && !s.claimed.includes(g.id));
 /** Lokales Datum als JJJJ-MM-TT. */
 export function today(d = new Date()): string { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
-/** Jeder Tag bekommt eine feste Levelnummer außerhalb der Kampagne. */
+/** Jeder Tag bekommt eines der Meisterbilder. */
 export function dailyNo(date: string): number {
   const days = Math.round(Date.parse(date + 'T00:00:00Z') / 864e5);
-  return 180000 + (days * 37) % MOTIFS.length + 1 + (days % 1000) * MOTIFS.length;
+  return CAMPAIGN + 1 + (days * 37) % BONUS;
 }

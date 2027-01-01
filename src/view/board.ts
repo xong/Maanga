@@ -34,6 +34,8 @@ export class BoardView {
   private tiles = new Map<number, Tile>();
   private w = 0; private h = 0; private dpr = 1;
   private cell = 10; private bx = 0; private by = 0; private slotY = 0; private slotS = 50; private trayY = 0; private tile = 60; private hole: Pt = { x: 0, y: 0 };
+  /** Verschiebung der hinteren Reihen, damit sich lange Schlangen ganz ansehen lassen. */
+  private scroll = 0; private drag: { id: number; x: number; y: number; from: number; moved: boolean } | null = null;
   private raf = 0; private last = 0; private time = 0; private wasBusy = false;
   private ro: ResizeObserver;
 
@@ -44,9 +46,10 @@ export class BoardView {
     this.ro = new ResizeObserver(() => this.layout()); this.ro.observe(cv);
     this.layout();
     cv.addEventListener('pointerdown', this.down);
+    cv.addEventListener('pointermove', this.move); cv.addEventListener('pointerup', this.up); cv.addEventListener('pointercancel', this.up);
     this.raf = requestAnimationFrame(this.frame);
   }
-  destroy(): void { cancelAnimationFrame(this.raf); this.ro.disconnect(); this.cv.removeEventListener('pointerdown', this.down); }
+  destroy(): void { cancelAnimationFrame(this.raf); this.ro.disconnect(); this.cv.removeEventListener('pointerdown', this.down); this.cv.removeEventListener('pointermove', this.move); this.cv.removeEventListener('pointerup', this.up); this.cv.removeEventListener('pointercancel', this.up); }
   private get level(): Level { return this.p.level; }
   get busy(): boolean { return this.ants.some(a => !a.back) || this.seats.some(s => s && s.queue.length > 0); }
   get removed(): number { let t = 0, d = 0; const ice = new Set(this.level.ice); this.level.cells.forEach((c, i) => { if (c >= 0) { const n = ice.has(i) ? 2 : 1; t += n; d += n - this.vhp[i]; } }); return d / t; }
@@ -66,7 +69,7 @@ export class BoardView {
       this.tiles.delete(s.id);
     }
     for (const b of bites) this.seats.find(s => s?.squad.id === b.squad)?.queue.push(b);
-    this.wasBusy = true;
+    this.wasBusy = true; this.scroll = 0;
   }
   visualFree(): number { return this.seats.filter(s => !s).length; }
   shake(col: number): void { const s = this.p.front(col); const t = s && this.tiles.get(s.id); if (t) t.shake = 1; }
@@ -110,17 +113,40 @@ export class BoardView {
       const s = this.slotPos(i);
       if (Math.abs(x - s.x) < this.slotS / 2 + 3 && Math.abs(y - s.y) < this.slotS / 2 + 4) { this.onSlot(i); return; }
     }
-    const cols = this.level.cols.length;
-    for (let c = 0; c < cols; c++) {
+    if (y < this.trayY - 6) return;
+    // Vorderste Reihe reagiert sofort, dahinter entscheidet sich Tippen oder Ziehen beim Loslassen.
+    if (y < this.rearTop() && this.press(x, y, 0, 1)) return;
+    this.drag = { id: e.pointerId, x, y, from: this.scroll, moved: false };
+    this.cv.setPointerCapture(e.pointerId);
+  };
+  private rearTop(): number { return this.trayY + this.tile + 4; }
+  private press(x: number, y: number, from: number, to: number): boolean {
+    for (let c = 0; c < this.level.cols.length; c++) {
       const q = this.p.queue(c);
-      for (let row = 0; row < q.length; row++) {
-        const t = this.tilePos(c, row), half = this.tile * t.s / 2 + 5;
-        if (Math.abs(x - t.x) < half && Math.abs(y - t.y) < half) {
+      for (let row = from; row < Math.min(to, q.length); row++) {
+        const t = this.tilePos(c, row), half = this.tile * t.s / 2 + 5, ty = t.y - (row ? this.scroll : 0);
+        if (Math.abs(x - t.x) < half && Math.abs(y - ty) < half) {
           if (this.mode === 'grab') this.onPick(q[row].id); else this.onTap(c);
-          return;
+          return true;
         }
       }
     }
+    return false;
+  }
+  private maxScroll(): number {
+    const rows = Math.max(...this.level.cols.map((_, c) => this.p.queue(c).length));
+    return rows < 2 ? 0 : Math.max(0, this.tilePos(0, rows - 1).y + this.tile * .37 + 10 - this.h);
+  }
+  private move = (e: PointerEvent): void => {
+    if (!this.drag || e.pointerId !== this.drag.id) return;
+    const dy = e.clientY - this.cv.getBoundingClientRect().top - this.drag.y;
+    if (Math.abs(dy) > 8) this.drag.moved = true;
+    if (this.drag.moved) this.scroll = Math.max(0, Math.min(this.maxScroll(), this.drag.from - dy));
+  };
+  private up = (e: PointerEvent): void => {
+    const d = this.drag; if (!d || e.pointerId !== d.id) return;
+    this.drag = null;
+    if (!d.moved && e.type === 'pointerup') this.press(d.x, d.y, 1, 99);
   };
   /** Platznummer der Logik zum sichtbaren Platz. */
   logicSlot(i: number): number { const s = this.seats[i]; return s ? this.p.slots.findIndex(a => a?.squad.id === s.squad.id) : -1; }
@@ -274,6 +300,7 @@ export class BoardView {
     g.fillStyle = '#b98352'; g.beginPath(); g.ellipse(this.hole.x, this.hole.y + 2, 34, 11, 0, 0, 7); g.fill();
     g.fillStyle = '#3a2216'; g.beginPath(); g.ellipse(this.hole.x, this.hole.y, 19, 6, 0, 0, 7); g.fill();
     // Nestplätze
+    if (!this.drag && this.scroll > 0) this.scroll = Math.min(this.scroll, this.maxScroll());
     const pulse = .5 + .5 * Math.sin(this.time * 5);
     for (let i = 0; i < this.seats.length; i++) {
       const q = this.slotPos(i), h = this.slotS / 2, s = this.seats[i];
@@ -290,29 +317,42 @@ export class BoardView {
     for (let c = this.level.cols.length - 1; c >= 0; c--) {
       const q = this.p.queue(c);
       for (let row = q.length - 1; row >= 0; row--) {
-        const goal = this.tilePos(c, row); if (goal.y - this.tile > this.h) continue;
+        const goal = this.tilePos(c, row); if (goal.y - this.tile - this.scroll > this.h) continue;
         let t = this.tiles.get(q[row].id); if (!t) this.tiles.set(q[row].id, t = { ...goal });
         t.x += (goal.x - t.x) * ease; t.y += (goal.y - t.y) * ease; t.s += (goal.s - t.s) * ease; t.shake = Math.max(0, t.shake - dt * 3);
         at.set(q[row].id, t);
       }
     }
+    const fronts = new Set(this.level.cols.map((_, c) => this.p.front(c)?.id));
+    const shownY = (s: Squad, t: Tile) => t.y - (fronts.has(s.id) ? 0 : this.scroll);
+    const clipRear = () => { g.save(); if (this.scroll > 0) { g.beginPath(); g.rect(0, this.rearTop(), this.w, this.h); g.clip(); } };
+    clipRear();
     for (let c = 0; c < this.level.cols.length; c++) this.p.queue(c).forEach(s => {
-      const a = at.get(s.id), b = s.link !== undefined ? at.get(s.link) : undefined;
-      if (!a || !b || s.id > s.link!) return;
-      for (const [w, col] of [[9, INK], [5, '#e8b45c']] as const) { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
+      const a = at.get(s.id), b = s.link !== undefined ? at.get(s.link) : undefined, mate = this.p.level.cols.flat().find(o => o.id === s.link);
+      if (!a || !b || !mate || s.id > s.link!) return;
+      for (const [w, col] of [[9, INK], [5, '#e8b45c']] as const) { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(a.x, shownY(s, a)); g.lineTo(b.x, shownY(mate, b)); g.stroke(); }
     });
+    g.restore();
     for (let c = 0; c < this.level.cols.length; c++) {
       const q = this.p.queue(c);
       for (let row = q.length - 1; row >= 0; row--) {
         const s = q[row], t = at.get(s.id); if (!t) continue;
-        const x = t.x + Math.sin(t.shake * 18) * 5 * t.shake, front = row === 0;
+        const x = t.x + Math.sin(t.shake * 18) * 5 * t.shake, front = row === 0, y = shownY(s, t);
+        if (!front) clipRear();
         g.globalAlpha = front || this.mode === 'grab' ? 1 : .8;
         const hot = this.coach && front && !this.p.blocked(c) && this.p.exposedOf(s.c) >= Math.min(4, s.n) && !this.busy;
-        this.squad(s, x, t.y, this.tile * t.s * (hot && !this.o.calm ? 1 + pulse * .05 : 1), s.n, front, true);
+        this.squad(s, x, y, this.tile * t.s * (hot && !this.o.calm ? 1 + pulse * .05 : 1), s.n, front, true);
         g.globalAlpha = 1;
-        if (hot || this.mode === 'grab') { const k = this.tile * t.s; g.strokeStyle = `rgba(255,210,63,${.45 + pulse * .55})`; g.lineWidth = 4; g.beginPath(); g.roundRect(x - k / 2 - 2, t.y - k / 2 - 2, k + 4, k + 4, k * .26); g.stroke(); }
-        if (s.link !== undefined) { g.fillStyle = '#e8b45c'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.arc(x + this.tile * t.s * .4, t.y - this.tile * t.s * .4, 6, 0, 7); g.fill(); g.stroke(); }
+        if (hot || this.mode === 'grab') { const k = this.tile * t.s; g.strokeStyle = `rgba(255,210,63,${.45 + pulse * .55})`; g.lineWidth = 4; g.beginPath(); g.roundRect(x - k / 2 - 2, y - k / 2 - 2, k + 4, k + 4, k * .26); g.stroke(); }
+        if (s.link !== undefined) { g.fillStyle = '#e8b45c'; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.arc(x + this.tile * t.s * .4, y - this.tile * t.s * .4, 6, 0, 7); g.fill(); g.stroke(); }
+        if (!front) g.restore();
       }
+    }
+    // Pfeil, solange unten noch Trupps verborgen sind
+    if (this.maxScroll() - this.scroll > 14) {
+      g.fillStyle = INK; g.beginPath(); g.roundRect(this.w - 46, this.h - 44, 36, 36, 12); g.fill();
+      g.strokeStyle = '#fff'; g.lineWidth = 3; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(this.w - 35, this.h - 30); g.lineTo(this.w - 28, this.h - 22); g.lineTo(this.w - 21, this.h - 30); g.stroke();
     }
     // Ameisen
     const as = Math.max(13, this.cell * 1.55);

@@ -33,7 +33,7 @@ export interface Bite {
   path: number[];
 }
 interface Snapshot {
-  hp: Uint8Array; dist: Int16Array; heads: number[]; slots: (Active | null)[];
+  hp: Uint8Array; dist: Int16Array; near: Int16Array; heads: number[]; slots: (Active | null)[];
   order: number[]; sent: number; left: number; keyFound: boolean; taken: number[];
 }
 const FAR = 30000;
@@ -50,9 +50,23 @@ export class Puzzle {
   sent = 0; left = 0; keyFound = false;
   private history: Snapshot[] = [];
 
+  /** Zellen je Farbe (von unten nach oben) und ihre Randkoordinaten, spart viel Sucharbeit. */
+  private byColor: number[][]; private pads: Int32Array;
+  /** Nachbarn und Zellen zu Randkoordinaten, einmal berechnet und von Kopien geteilt. */
+  private nb: number[][]; private cellAt: Int32Array;
+  /** Laufweg bis neben ein Steinchen, FAR = noch eingeschlossen. Wird beim Freilegen mitgeführt. */
+  private near: Int16Array;
+
   constructor(readonly level: Level, private readonly record = true) {
     const { w, h } = level;
     this.W = w + 2; this.H = h + 2;
+    this.byColor = level.palette.map(() => []);
+    for (let i = w * h - 1; i >= 0; i--) if (level.cells[i] >= 0) this.byColor[level.cells[i]].push(i);
+    this.pads = Int32Array.from({ length: w * h }, (_, i) => (Math.floor(i / w) + 1) * this.W + (i % w) + 1);
+    this.cellAt = new Int32Array(this.W * this.H).fill(-1);
+    this.pads.forEach((q, i) => { this.cellAt[q] = i; });
+    this.nb = Array.from(this.cellAt, (_, q) => this.adjacent(q));
+    this.near = new Int16Array(w * h).fill(FAR);
     this.hp = new Uint8Array(w * h);
     for (let i = 0; i < w * h; i++) this.hp[i] = level.cells[i] < 0 ? 0 : 1;
     for (const i of level.ice) if (this.hp[i]) this.hp[i] = 2;
@@ -65,14 +79,12 @@ export class Puzzle {
     this.relax(queue);
   }
 
-  pad(cell: number): number { const w = this.level.w; return (Math.floor(cell / w) + 1) * this.W + (cell % w) + 1; }
+  pad(cell: number): number { return this.pads[cell]; }
   /** Zelle zum erweiterten Index oder -1 für den Rand. */
-  unpad(p: number): number {
-    const x = p % this.W - 1, y = Math.floor(p / this.W) - 1;
-    return x < 0 || y < 0 || x >= this.level.w || y >= this.level.h ? -1 : y * this.level.w + x;
-  }
-  private free(p: number): boolean { const c = this.unpad(p); return c < 0 || this.hp[c] === 0; }
-  private neighbours(p: number): number[] {
+  unpad(p: number): number { return this.cellAt[p]; }
+  private free(p: number): boolean { const c = this.cellAt[p]; return c < 0 || this.hp[c] === 0; }
+  private neighbours(p: number): number[] { return this.nb[p]; }
+  private adjacent(p: number): number[] {
     const x = p % this.W, r: number[] = [];
     if (x > 0) r.push(p - 1);
     if (x < this.W - 1) r.push(p + 1);
@@ -83,17 +95,17 @@ export class Puzzle {
   private relax(queue: number[]): void {
     for (let q = 0; q < queue.length; q++) {
       const p = queue[q], d = this.dist[p] + 1;
-      for (const n of this.neighbours(p)) if (this.dist[n] > d && this.free(n)) { this.dist[n] = d; queue.push(n); }
+      for (const n of this.nb[p]) {
+        const c = this.cellAt[n];
+        if (c >= 0 && this.hp[c] > 0) { if (this.near[c] >= d) this.near[c] = d - 1; }
+        else if (this.dist[n] > d) { this.dist[n] = d; queue.push(n); }
+      }
     }
   }
-  private reach(cell: number): number {
-    const p = this.pad(cell), W = this.W, d = this.dist;
-    return Math.min(d[p - 1], d[p + 1], d[p - W], d[p + W]);
-  }
-  exposed(cell: number): boolean { return this.hp[cell] > 0 && this.reach(cell) < FAR; }
+  exposed(cell: number): boolean { return this.hp[cell] > 0 && this.near[cell] < FAR; }
   exposedOf(c: number): number {
-    let n = 0; const cells = this.level.cells;
-    for (let i = 0; i < cells.length; i++) if (cells[i] === c && this.exposed(i)) n++;
+    let n = 0;
+    for (const i of this.byColor[c]) if (this.near[i] < FAR && this.hp[i] > 0) n++;
     return n;
   }
 
@@ -165,7 +177,7 @@ export class Puzzle {
   clone(): Puzzle {
     const p = Object.create(Puzzle.prototype) as Puzzle;
     return Object.assign(p, this, {
-      hp: this.hp.slice(), dist: this.dist.slice(), heads: [...this.heads], taken: new Set(this.taken),
+      hp: this.hp.slice(), dist: this.dist.slice(), near: this.near.slice(), heads: [...this.heads], taken: new Set(this.taken),
       slots: this.slots.map(s => s && { ...s }), order: [...this.order], history: [],
     });
   }
@@ -185,9 +197,8 @@ export class Puzzle {
     return { squad: a.squad.id, cell, gone, key, path };
   }
   private nearest(c: number): number {
-    const cells = this.level.cells; let best = -1, bd = FAR;
-    for (let i = cells.length - 1; i >= 0; i--)
-      if (cells[i] === c && this.hp[i] > 0) { const d = this.reach(i); if (d < bd) { bd = d; best = i; } }
+    let best = -1, bd = FAR;
+    for (const i of this.byColor[c]) if (this.near[i] < bd && this.hp[i] > 0) { bd = this.near[i]; best = i; }
     return best;
   }
   private trace(cell: number): number[] {
@@ -226,7 +237,7 @@ export class Puzzle {
   private save(): void {
     if (!this.record) return;
     this.history.push({
-      hp: this.hp.slice(), dist: this.dist.slice(), heads: [...this.heads],
+      hp: this.hp.slice(), dist: this.dist.slice(), near: this.near.slice(), heads: [...this.heads],
       slots: this.slots.map(s => s && { ...s }), order: [...this.order],
       sent: this.sent, left: this.left, keyFound: this.keyFound, taken: [...this.taken],
     });
@@ -237,7 +248,7 @@ export class Puzzle {
     const s = this.history.pop();
     if (!s) return false;
     const size = this.slots.length;
-    Object.assign(this, { hp: s.hp, dist: s.dist, heads: s.heads, slots: s.slots, order: s.order, sent: s.sent, left: s.left, keyFound: s.keyFound });
+    Object.assign(this, { hp: s.hp, dist: s.dist, near: s.near, heads: s.heads, slots: s.slots, order: s.order, sent: s.sent, left: s.left, keyFound: s.keyFound });
     this.taken = new Set(s.taken);
     while (this.slots.length < size) this.slots.push(null);
     return true;

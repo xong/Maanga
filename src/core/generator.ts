@@ -3,6 +3,8 @@
  * passend zugeschnittenen Trupps einmal komplett abgetragen. Diese Reihenfolge
  * wird dann auf die Spalten verteilt und zur Sicherheit noch einmal nachgespielt.
  */
+import { botRate } from './bots';
+import { harden } from './harden';
 import { motifFor } from '../data/motifs';
 import { Level, Puzzle, Squad } from './puzzle';
 import { rasterize } from './raster';
@@ -12,41 +14,74 @@ export interface Spec {
   size: number; cols: number; slots: number; lo: number; hi: number;
   wait: number; hidden: number; frozen: number; links: number; ice: number; lock: boolean;
   diff: number; style: number;
+  /** Schattenrand für flache Motive, gibt dem Bild Tiefe und mehr Farben. */
+  shade?: boolean;
+  /** Farben im Hintergrundmuster und Kantenlänge seiner Felder. */
+  mosaic?: number; tile?: number;
+  /** So viele Plätze lässt die Musterlösung beim Parken frei; kleiner ist enger. */
+  tight?: number;
 }
 
 /** Einführung neuer Regeln, zugleich Text der Hinweise im Spiel. */
-export const INTRO = { hidden: 11, ice: 21, frozen: 31, link: 46, lock: 61 } as const;
+export const INTRO = { hidden: 8, ice: 13, frozen: 18, link: 24, lock: 32 } as const;
 
-/** Schwierigkeitsverlauf: jedes 5. Level schwer, jedes 10. sehr schwer, danach Erholung. */
+/**
+ * Schwierigkeitsverlauf: Nach kurzer Einführung ist schon „Mittel“ nur mit Planung zu schaffen.
+ * Jedes 5. Level ist schwer, jedes 10. sehr schwer, danach folgt ein etwas leichteres.
+ */
 export function specFor(no: number): Spec {
-  const t = Math.min(1, no / 240), ten = no % 10;
-  const diff = no <= 5 ? 0 : ten === 0 ? 3 : ten === 5 ? 2 : ten === 1 || ten === 6 ? 0 : 1;
-  const size = no <= 3 ? 14 : no <= 10 ? 16 : no <= 25 ? 18 : no <= 50 ? 20 : no <= 100 ? 22 : no <= 170 ? 24 : 26;
+  const t = Math.min(1, no / 200), ten = no % 10;
+  const diff = no <= 3 ? 0 : no === 5 ? 1 : no === 10 ? 2 : ten === 0 ? 3 : ten === 5 ? 2 : 1;
+  const size = no <= 2 ? 14 : no <= 6 ? 16 : no <= 12 ? 18 : no <= 25 ? 20 : no <= 60 ? 22 : no <= 150 ? 24 : 26;
   const on = (from: number, every: number) => no === from || (no > from && no % every === from % every);
   return {
-    size, diff, slots: 5,
-    cols: no <= 3 ? 3 : diff === 3 && no > 30 ? 5 : no <= 40 ? 3 : 4,
-    lo: 8, hi: Math.round(20 + 16 * t),
-    wait: [.12, .4, .6, .75][diff],
+    size, diff,
+    slots: no <= 5 ? 5 : no <= 20 ? 4 : 3 + no % 3,
+    cols: no <= 5 ? 3 : 3 + (no >> 1) % 3 - (no < 30 && (no >> 1) % 3 === 2 ? 1 : 0),
+    lo: 8, hi: Math.round(18 + 10 * t), wait: no <= 3 ? .1 : .9, tight: no <= 3 ? 2 : 1,
     hidden: on(INTRO.hidden, 3) ? Math.round(2 + 4 * t + diff) : 0,
     ice: on(INTRO.ice, 4) ? 10 + Math.round(20 * t) : 0,
     frozen: on(INTRO.frozen, 4) ? 2 + Math.round(2 * t) : 0,
     links: on(INTRO.link, 5) ? 1 + Math.round(2 * t) : 0,
     lock: on(INTRO.lock, 6),
-    style: no <= 4 ? 0 : no <= 80 ? (diff < 2 && no % 4 === 0 ? 0 : diff === 3 ? 2 : 1) : 1 + (no % 5),
+    style: no <= 2 ? 0 : no < 12 ? 1 : 1 + no % 6,
+    shade: no >= 8,
   };
 }
+
+/** Dunklere oder hellere Nachbarfarbe für den Schattenrand. */
+const TONE: Record<string, string> = { r: 'm', o: 'r', y: 'o', g: 'd', d: 'n', b: 'n', s: 'b', n: 'k', v: 'n', p: 'm', m: 'v', t: 'z', z: 'k', e: 'n', a: 'd', c: 't', l: 'g', w: 'e', k: 'n' };
 
 function paint(no: number, spec: Spec, rng: Rng): { name: string; grid: string[] } {
   const { motif, round } = motifFor(no), n = spec.size;
   const grid = rasterize(motif.art, n);
   const used = new Set(grid);
   const bg = motif.bg[round % motif.bg.length];
-  const alt = [...motif.bg, 'c', 's', 'l', 'n', 'e'].find(c => c !== bg && !used.has(c)) ?? 'w';
-  if (spec.style > 0) for (let i = 0; i < grid.length; i++) if (grid[i] === '.') {
-    const x = i % n, y = Math.floor(i / n), edge = Math.min(x, y, n - 1 - x, n - 1 - y);
-    const second = [false, false, (x >> 2) + (y >> 2) & 1, edge < 2, ((x + y) >> 2) & 1, y > n * .62][spec.style];
-    grid[i] = second ? alt : bg;
+  if (spec.shade && used.size < 8) {
+    // Große Flächen bekommen unten rechts einen Schatten, bis genug Farben im Bild sind.
+    const count = (c: string) => grid.reduce((a, g) => a + (g === c ? 1 : 0), 0);
+    const src = [...grid];
+    for (const c of [...used].filter(c => c !== '.').sort((a, b) => count(b) - count(a)).slice(0, 8 - used.size)) {
+      const tone = TONE[c]; if (used.has(tone) || count(c) < 24) continue;
+      const shade = src.map((g, i) => {
+        if (g !== c) return false;
+        const x = i % n, y = Math.floor(i / n);
+        return [1, 2, 3].some(k => x + k >= n || y + k >= n || src[i + k * n + k] !== c);
+      });
+      const hit = shade.filter(Boolean).length;
+      if (hit < 6 || hit > count(c) * .6) continue;
+      used.add(tone); shade.forEach((v, i) => { if (v) grid[i] = tone; });
+    }
+  }
+  if (spec.style > 0) {
+    const pool = [...new Set([bg, ...motif.bg, 'c', 's', 'l', 'n', 'e', 'p', 't'])].filter(c => c === bg || !used.has(c));
+    // Mosaike mit vielen kleinen Feldern verzahnen die Farben und sind deshalb schwerer als Flächen.
+    const many = Math.min(pool.length, spec.mosaic ?? 2), k = spec.tile ?? 4;
+    for (let i = 0; i < grid.length; i++) if (grid[i] === '.') {
+      const x = i % n, y = Math.floor(i / n), u = Math.floor(x / k), v = Math.floor(y / k);
+      const at = [0, 0, u + v, Math.floor((x + y) / k), u + 2 * v, (u ^ v) + v, u * v + u][spec.style] ?? 0;
+      grid[i] = pool[at % many];
+    }
   }
   // Winzige Farbflecken gehen in der häufigsten Nachbarfarbe auf.
   for (const c of new Set(grid)) {
@@ -60,7 +95,7 @@ function paint(no: number, spec: Spec, rng: Rng): { name: string; grid: string[]
   return { name: motif.name, grid };
 }
 
-export function generate(no: number, seed: number, spec = specFor(no)): Level | null {
+export function generate(no: number, seed: number, spec = specFor(no), steps = 0, strict = true): Level | null {
   const rng = new Rng(no * 7919 + seed * 104729);
   const { name, grid } = paint(no, spec, rng);
   const palette = [...new Set(grid)].filter(c => c !== '.');
@@ -74,7 +109,7 @@ export function generate(no: number, seed: number, spec = specFor(no)): Level | 
     ice.push(...[...solid].sort((a, b) => d(a) - d(b) || a - b).slice(0, spec.ice));
   }
   // Weniger Nestplätze sind der stärkste Hebel für die Schwierigkeit.
-  const slots = spec.slots - (spec.diff === 0 ? 0 : spec.diff === 1 ? rng.int(2) : no < 15 ? 1 : rng.int(3));
+  const slots = no < 12 ? spec.slots : rng.range(3, 4), width = no < 12 ? spec.cols : rng.chance(.8) ? 3 : 4;
   const base: Level = { name, w: spec.size, h: spec.size, palette, cells, ice, key: -1, cols: [], slots, diff: spec.diff };
 
   // 1. Lösung konstruieren
@@ -91,7 +126,7 @@ export function generate(no: number, seed: number, spec = specFor(no)): Level | 
     const size = (c: number) => { const n = rng.range(spec.lo, spec.hi); return need[c] - n < spec.lo ? need[c] : n; };
     const closed = open.filter(c => sim.exposedOf(c) === 0);
     let s: Squad;
-    if (free > 2 && closed.length && rng.chance(spec.wait)) {
+    if (free > (spec.tight ?? 2) && closed.length && rng.chance(spec.wait)) {
       const c = rng.pick(closed);
       s = { id: seq.length, c, n: Math.min(size(c), spec.hi) };
     } else {
@@ -104,7 +139,7 @@ export function generate(no: number, seed: number, spec = specFor(no)): Level | 
       const good = eats.filter(e => e.n >= Math.min(spec.lo, need[e.c]));
       const e = good.length ? rng.pick(good) : eats.reduce((a, b) => b.n > a.n ? b : a);
       let n = Math.min(size(e.c), spec.hi + spec.lo);
-      if (n > e.n && (free <= 2 || !rng.chance(spec.wait))) n = e.n;
+      if (n > e.n && (free <= (spec.tight ?? 2) || !rng.chance(spec.wait))) n = e.n;
       s = { id: seq.length, c: e.c, n };
     }
     seq.push(s);
@@ -112,7 +147,7 @@ export function generate(no: number, seed: number, spec = specFor(no)): Level | 
   }
 
   // 2. Auf Spalten verteilen
-  const cols: Squad[][] = Array.from({ length: spec.cols }, () => []);
+  const cols: Squad[][] = Array.from({ length: width }, () => []);
   const colOf: number[] = [];
   for (const s of seq) {
     const min = Math.min(...cols.map(c => c.length));
@@ -131,7 +166,18 @@ export function generate(no: number, seed: number, spec = specFor(no)): Level | 
   };
   if (!replay()) return null;
 
-  // 3. Besonderheiten, jede wird nur behalten, wenn die Lösung noch aufgeht
+  // 3. Umsortieren, bis auch vorausplanende Testspieler scheitern
+  if (steps > 0) {
+    const hard = harden(level, rng, steps, spec.diff, strict);
+    if (!hard) return null;
+    level.cols = hard.cols;
+    seq.splice(0, seq.length, ...hard.cols.flat().sort((a, b) => a.id - b.id));
+    seq.forEach((s, i) => { colOf[i] = hard.cols.findIndex(c => c.includes(s)); });
+    cols.splice(0, cols.length, ...hard.cols);
+    if (!replay()) return null;
+  }
+
+  // 4. Besonderheiten, jede wird nur behalten, wenn die Lösung noch aufgeht
   const tryOut = (apply: () => void, revert: () => void): boolean => { apply(); if (replay()) return true; revert(); return false; };
   const plain = () => rng.shuffle(seq.filter(s => !s.hidden && !s.frozen && s.link === undefined && !s.lock));
   let links = spec.links;
@@ -159,33 +205,32 @@ export function generate(no: number, seed: number, spec = specFor(no)): Level | 
   return replay() ? level : null;
 }
 
-/** Anteil gewonnener Partien eines Spielers, der nur grob auf passende Farben achtet. */
-export function winRate(level: Level, runs: number, seed: number): number {
-  const rng = new Rng(seed); let won = 0;
-  for (let r = 0; r < runs; r++) {
-    const p = new Puzzle(level, false);
-    for (;;) {
-      const mv = p.moves();
-      if (!mv.length) break;
-      const good = mv.filter(c => p.exposedOf(p.front(c)!.c) >= Math.min(6, p.front(c)!.n));
-      p.send(good.length && rng.chance(.8) ? rng.pick(good) : rng.pick(mv));
-    }
-    if (p.won) won++;
-  }
-  return won / runs;
+/** Höchstens so oft sollen Testspieler gewinnen: blindes Tippen, Spielen nach Gefühl, zwei Züge Planung. */
+type Rates = [number, number, number];
+const GOAL: Rates[] = [[1, 1, 1], [.05, .35, .6], [.02, .15, .3], [.01, .05, .08]];
+const EARLY: Rates = [.25, .6, .95];
+export interface Rated { level: Level; r: Rates; }
+/** Abstand vom Ziel. Zu leicht zählt voll, zu schwer für die Stufe nur halb: lösbar sind alle. */
+export function miss(no: number, r: number[], spec = specFor(no)): number {
+  const goal = spec.diff === 1 && no < 12 ? EARLY : GOAL[spec.diff];
+  const off = (i: number) => r[i] > goal[i] ? r[i] - goal[i] : (goal[i] - r[i]) / 2;
+  return 3 * Math.max(0, r[0] - goal[0]) + off(1) + 2 * off(2);
 }
-
-const TARGET = [.85, .55, .3, .12];
 /** Sucht unter mehreren Startwerten das Level, das der Zielschwierigkeit am nächsten kommt. */
-export function best(no: number, tries: number, runs: number): { level: Level; rate: number } {
-  const spec = specFor(no); let hit: { level: Level; rate: number } | null = null;
-  for (let seed = 1; seed <= tries || !hit; seed++) {
-    if (seed > tries + 200) throw new Error('Kein Level für ' + no);
-    const level = generate(no, seed, spec);
+export function best(no: number, seconds: number, from = 1, spec = specFor(no)): Rated {
+  const start = Date.now();
+  let hit: Rated | null = null, err = 99;
+  for (let seed = from; !hit || Date.now() - start < seconds * 1000; seed++) {
+    if (seed > from + 600) { if (hit) break; throw new Error('Kein Level für ' + no); }
+    const level = generate(no, seed, spec, spec.diff === 0 ? 0 : 1200, !!hit || seed < from + 20);
     if (!level) continue;
-    const rate = winRate(level, runs, seed);
-    if (!hit || Math.abs(rate - TARGET[spec.diff]) < Math.abs(hit.rate - TARGET[spec.diff])) hit = { level, rate };
-    if (Math.abs(hit.rate - TARGET[spec.diff]) < .06) break;
+    const r: Rates = [botRate(level, 0, 120, seed), botRate(level, 1, 24, seed), botRate(level, 2, 12, seed)];
+    const e = miss(no, r, spec);
+    if (e < err) { err = e; hit = { level, r }; }
+    if (spec.diff === 0 || err < .22) break;
   }
-  return hit;
+  // Die angezeigte Stufe richtet sich nach der Messung, nicht nach dem Wunsch.
+  const { level, r } = hit!;
+  level.diff = r[2] <= .17 && r[0] < .05 ? 3 : r[2] <= .42 ? 2 : r[1] >= .8 && r[2] >= .9 ? 0 : 1;
+  return hit!;
 }
