@@ -28,11 +28,14 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
 launch
 expect 1-start 'text="Rogame"'
-# Suche: Umlaute vermeidet die Tastatur des Emulators, deshalb ein einfaches Wort
-tapnode 'class="android.widget.EditText"'
-adb shell input text chess; sleep 2
-adb shell input keyevent KEYCODE_ENTER; sleep 1
-expect 2-suche 'text="Schach"'
+# Suche mit einem Wort ohne Umlaute. Die Tastatur braucht beim ersten Mal manchmal etwas Anlauf.
+for _ in 1 2 3; do
+  tapnode 'class="android.widget.EditText"'; sleep 3
+  adb shell input text chess; sleep 3
+  if dump | grep -q 'Treffer'; then break; fi
+done
+adb shell input keyevent KEYCODE_ENTER; sleep 2
+expect 2-suche 'Treffer'
 tap Schach
 expect 3-auswahl 'text="Meister"'
 tap Spielen

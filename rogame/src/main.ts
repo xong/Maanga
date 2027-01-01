@@ -136,7 +136,12 @@ function settings(): void {
   const seg = el('div', { class: 'seg n3' }); const drawSeg = () => seg.replaceChildren(...([['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']] as const).map(([k, n]) => el('button', { class: save.opt.theme === k ? 'on' : '', attrs: { 'aria-pressed': String(save.opt.theme === k) }, on: () => { save.opt.theme = k; persist(); theme(); drawSeg(); sfx.tap(); } }, n))); drawSeg();
   const total = Object.values(save.g).reduce((a, x) => a + x.plays, 0), tried = GAMES.filter(m => save.g[m.id]?.plays).length;
   const close = sheet([el('h2', {}, 'Einstellungen'), sw('sound', 'Geräusche', 'Tippen, Treffer, Siegklang'), sw('vibrate', 'Vibration', 'Falls dein Gerät das kann'), sw('calm', 'Ruhige Darstellung', 'Kürzere Bewegungen, weniger Effekte'), el('b', {}, 'Farbschema'), seg,
-    el('p', { class: 'rec' }, `${total} Runden gespielt, ${tried} von ${GAMES.length} Spielen ausprobiert.`), btn('Spielstand sichern oder laden', () => { close(); backup(); }, 'wide'), btn('Fertig', () => { close(); hub(); }, 'main wide')], () => hub());
+    el('p', { class: 'rec' }, `${total} Runden gespielt, ${tried} von ${GAMES.length} Spielen ausprobiert.`), btn('Spielstand sichern oder laden', () => { close(); backup(); }, 'wide'), btn('Quellen und Lizenzen', () => { close(); credits(); }, 'quiet'), btn('Fertig', () => { close(); hub(); }, 'main wide')], () => hub());
+}
+function credits(): void {
+  const close = sheet([el('h2', {}, 'Quellen und Lizenzen'), el('p', {}, 'Alle Spiele, Bilder und Geräusche sind für Rogame entstanden. Fremd sind nur diese Teile:'),
+    el('ul', { class: 'rules' }, el('li', {}, 'Wortliste: all-the-german-words (MIT), zusammengestellt aus dem deutschen Wiktionary (CC BY-SA).'), el('li', {}, 'Schriften: Bricolage Grotesque und Atkinson Hyperlegible Next (SIL Open Font License 1.1).')),
+    el('p', { class: 'rec' }, 'Der volle Wortlaut liegt der App als Datei lizenzen.txt bei.'), btn('Fertig', () => close(), 'main wide')]);
 }
 function backup(): void {
   const a = el('textarea', { attrs: { 'aria-label': 'Spielstand als Text', spellcheck: 'false', rows: '5' } }); a.value = exportSave();
