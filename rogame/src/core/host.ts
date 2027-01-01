@@ -2,7 +2,7 @@
 import { Rng, hash } from './rng';
 import { Run, gs, loadRun, persist, save, saveRun, today } from './save';
 import { buzz, sfx } from './audio';
-import { C, TAU, clamp, circ, rect, setG, g, PAL } from './draw';
+import { C, TAU, clamp, circ, rect, rr, setG, txt, g, PAL } from './draw';
 import { IconName, el, icon } from './dom';
 import type { Meta } from './registry';
 
@@ -47,7 +47,7 @@ export class Host {
     setG(this.cv.getContext('2d')!); this.size();
     this.game = f(this);
     if (run && this.game.load) { try { this.game.load(run.state); this.score = run.score; this.hints = run.hints; this.time = run.time; this.hist = run.hist; this.rng.s = run.rs; this.touched = true; } catch { this.rng = new Rng(this.seed); this.game = f(this); this.score = 0; this.hist = []; } }
-    this.ready = !this.game.tick; if (!this.ready) this.status('Tippen zum Start');
+    this.ready = !this.game.tick; 
     this.game.layout(); this.refresh(); this.onScore(); this.game.start?.();
     const c = this.cv;
     c.addEventListener('pointerdown', e => { if (this.ptr !== -1 && e.pointerId !== this.ptr) return; e.preventDefault(); this.ptr = e.pointerId; try { c.setPointerCapture(e.pointerId); } catch { /* schon losgelassen */ } const p = this.pos(e); this.input('down', p[0], p[1]); });
@@ -66,7 +66,7 @@ export class Host {
   private pos(e: PointerEvent): [number, number] { const r = this.cv.getBoundingClientRect(); return [(e.clientX - r.left) * this.w / r.width, (e.clientY - r.top) * this.h / r.height]; }
   input(k: 'down' | 'move' | 'up', x: number, y: number): void {
     if (this.ended || this.paused) return;
-    if (!this.ready) { if (k !== 'down') return; this.ready = true; this.status(''); }
+    if (!this.ready) { if (k !== 'down') return; this.ready = true; }
     if (this.lock || (this.anims.some(a => a.block) && k === 'down')) return;
     this.game[k]?.(x, y); this.dirty = true;
   }
@@ -77,7 +77,7 @@ export class Host {
     if (this.lock || this.anims.some(a => a.block)) return;
     this.key(e.key);
   };
-  key(k: string): void { if (!this.ready) { this.ready = true; this.status(''); } this.game.key?.(k); this.dirty = true; }
+  key(k: string): void { if (!this.ready) { this.ready = true; } this.game.key?.(k); this.dirty = true; }
   private onHide = () => { if (document.hidden) { this.store(); if (this.game.tick && this.ready && !this.ended) this.pause(); } };
   /** Echtzeitspiel anhalten, bis getippt wird. */
   pause(): void {
@@ -104,6 +104,7 @@ export class Host {
   private paint(): void {
     this.dirty = false; const d = this.cv.width / this.w; g.setTransform(d, 0, 0, d, 0, 0); g.globalAlpha = 1; rect(0, 0, this.w, this.h, C.bg); this.game.draw();
     for (const p of this.parts) { g.globalAlpha = clamp(p.t * 2, 0, 1); circ(p.x, p.y, p.r, p.c); } g.globalAlpha = 1;
+    if (!this.ready) { const y = this.h * .5; rr(this.w / 2 - 104, y - 25, 208, 50, 25, '#13262f', 'rgba(255,255,255,.35)', 1.5); txt('Tippen zum Start', this.w / 2, y, 19, '#ffd23f', { w: 780 }); }
   }
   redraw(): void { this.dirty = true; }
   get busy(): boolean { return this.anims.some(a => a.block); }
@@ -113,6 +114,8 @@ export class Host {
 
   /** Vor jedem Zug aufrufen: merkt den Stand für „Zurück“ und zum Weiterspielen. */
   commit(): void { if (this.game.state && this.game.load) { this.hist.push(this.snap()); if (this.hist.length > 200) this.hist.shift(); } this.changed(); }
+  /** Wie commit, aber mit einem schon gemerkten Stand (JSON). */
+  commitWith(j: string): void { this.hist.push(`[${j},${this.rng.s},${this.score}]`); if (this.hist.length > 200) this.hist.shift(); this.changed(); }
   /** Änderung ohne eigenen Zurück-Schritt. */
   changed(): void { this.touched = true; this.saveAt = this.clock + 400; this.dirty = true; this.refreshSoon(); }
   private snap(): string { return JSON.stringify([this.game.state!(), this.rng.s, this.score]); }
