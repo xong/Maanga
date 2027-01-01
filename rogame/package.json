@@ -1,0 +1,21 @@
+{
+  "name": "rogame",
+  "version": "1.0.0",
+  "private": true,
+  "description": "100 Spiele in einer App, ohne Werbung und offline",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "check": "node tools/check.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.1",
+    "@fontsource-variable/bricolage-grotesque": "^6.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
