@@ -49,5 +49,10 @@ expect 7-neustart 'text="Zuletzt gespielt"'
 adb shell input keyevent BACK; sleep 3
 if adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q $PKG; then echo "::error::Zurück beendet die App nicht"; exit 1; fi
 adb logcat -d > smoke/logcat.txt
-if grep -E "FATAL EXCEPTION|chromium.*(Uncaught|SyntaxError)" smoke/logcat.txt; then echo "::error::Fehler im Log"; exit 1; fi
+# Nur Abstürze der App selbst zählen, nicht die der Testwerkzeuge
+if grep -E "Process: $PKG|chromium.*(Uncaught|SyntaxError)" smoke/logcat.txt; then echo "::error::Fehler im Log"; exit 1; fi
 echo "::notice::WebView $(adb shell dumpsys package com.google.android.webview | grep -m1 versionName | tr -d ' ')"
+# Kleine Bilder ins Protokoll, damit man sie auch ohne Artefakt-Zugriff ansehen kann
+command -v convert > /dev/null || sudo apt-get install -y -qq imagemagick > /dev/null
+convert smoke/1-start.png smoke/3-auswahl.png smoke/4-schach.png smoke/5-quer.png -resize x560 +append -quality 60 smoke/alle.jpg
+echo "BILD-ANFANG"; base64 -w 3000 smoke/alle.jpg; echo "BILD-ENDE"
