@@ -14,3 +14,4 @@ rogame/android/build/
 rogame/android/app/build/
 rogame/android/app/src/main/assets/www/
 rogame/android/local.properties
+.bake.jsonl

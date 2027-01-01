@@ -2,7 +2,7 @@ import '@fontsource/grandstander/latin-800.css';
 import '@fontsource/atkinson-hyperlegible/latin-400.css';
 import './style.css';
 import { load, persist, replace, fresh, parse, Move } from './core/save';
-import { BOOSTER, Booster, CAMPAIGN, CLOTHS, GOALS, MAX_UP, claimable, current, reward, starCount, starsFor, today, upgradePrice } from './core/progress';
+import { BOOSTER, Booster, CAMPAIGN, CLOTHS, GOALS, MAX_HELP, MAX_UNDO, MAX_UP, claimable, current, reward, starCount, starsFor, today, upgradePrice } from './core/progress';
 import { INTRO } from './core/generator';
 import { encode } from './core/codec';
 import { levelFor, pictureOf } from './core/levels';
@@ -141,9 +141,10 @@ function rules(): void {
     t('Ziel', 'Trage das ganze Bild ab. Es gibt keine Zeitgrenze.'),
     t('Trupps', 'Tippe auf den vordersten Trupp einer Spalte. Die Zahl zeigt, wie viele Steinchen seiner Farbe er holt.'),
     t('Erreichbar', 'Ameisen kommen nur an Steinchen, zu denen von außen ein freier Weg führt. Diese leuchten heller.'),
+    t('Planen', 'Zieh die hinteren Reihen nach oben, um die ganze Warteschlange zu sehen.'),
     t('Nestplätze', 'Findet ein Trupp nichts mehr, wartet er auf seinem Platz. Sind alle Plätze belegt und nichts geht mehr, steckst du fest.'),
     ...Object.values(TIPS).map(x => t(x[0], x[1])),
-    t('Sterne', 'Drei Sterne gibt es ohne Hilfen und wenn du höchstens einmal „Zurück“ nutzt.')),
+    t('Sterne', 'Drei Sterne gibt es nur ohne Hilfe und ohne Zurück, zwei bei höchstens zwei Eingriffen. Neu starten kostet nichts.')),
     el('button', { class: 'btn ok wide', on: () => close() }, 'Verstanden')]);
 }
 function backup(): void {
@@ -172,8 +173,7 @@ const TIPS: Record<string, [string, string]> = {
 };
 function start(id: string): void {
   sfx.tap();
-  // Erzeugte Level brauchen einen Moment, deshalb erst die Anzeige aktualisieren.
-  if (id.includes('-') || +id > CAMPAIGN) { toast('Bild wird gelegt …'); setTimeout(() => open(id), 40); } else open(id);
+  open(id);
 }
 function open(id: string): void { game?.close(); backs = []; document.querySelector('.toast')?.remove(); game = new Game(id); }
 
@@ -190,7 +190,7 @@ class Game {
     const cv = el('canvas', { attrs: { 'aria-label': 'Spielfeld' } });
     const run = save.run;
     // Hat sich das Level durch ein Update geändert, passen die alten Züge nicht mehr.
-    if (run && run.id === id && (run.sig === this.sig || (run.sig === undefined && +id <= 240))) this.restore(run.moves, run.undos, run.helps);
+    if (run && run.id === id && run.sig === this.sig) this.restore(run.moves, run.undos, run.helps);
     this.stage.append(cv);
     const fast = el('button', { class: `ib ${save.opt.fast ? 'on' : ''}`, label: 'Doppeltes Tempo', on: () => { save.opt.fast = this.view.fast = !save.opt.fast; fast.classList.toggle('on', save.opt.fast); persist(); } }, icon('fast'));
     app.replaceChildren(el('header', { class: 'top play-top' }, el('button', { class: 'ib', label: 'Zurück', on: () => show('home') }, icon('back')),
@@ -225,6 +225,7 @@ class Game {
     const n = +this.id;
     if (n === 1) { this.hint('Tippe auf einen Trupp. Er holt Steinchen seiner Farbe.'); return; }
     if (n === 2) { this.hint('Ameisen kommen nur an Steinchen, die außen frei liegen.'); return; }
+    if (n === 4) { this.hint('Denk voraus: Zieh die hinteren Reihen hoch, um alle Trupps zu sehen.'); return; }
     if (n === 3) { this.hint('Halte Nestplätze frei. Wer nichts findet, wartet dort.'); return; }
     const has: Record<string, boolean> = { hidden: this.level.cols.flat().some(s => s.hidden), ice: this.level.ice.length > 0, frozen: this.level.cols.flat().some(s => s.frozen), link: this.level.cols.flat().some(s => s.link !== undefined), lock: this.level.key >= 0 };
     const k = (Object.keys(INTRO) as (keyof typeof INTRO)[]).find(x => has[x] && !save.seen.includes(x));
@@ -277,12 +278,14 @@ class Game {
     this.hint(m === 'grab' ? 'Welcher Trupp soll sofort starten?' : m === 'fly' ? 'Welcher wartende Trupp soll fliegen?' : null);
   }
   private undo(): void {
+    if (this.undos >= MAX_UNDO) { toast('Alle drei Rücknahmen sind verbraucht.'); return; }
     if (!this.p.undo()) return;
     this.undos++; this.queued = -1; this.view.sync(); this.log(['u']); sfx.tap(); this.renderTools();
   }
   private pressTool(b: Booster): void {
     if (this.ended) return;
     if (this.view.mode === b) { this.setMode('play'); return; }
+    if (this.helps >= MAX_HELP) { toast('Mehr als zwei Hilfen pro Level gibt es nicht.'); this.settle(); return; }
     if (save.boosters[b] < 1) {
       const close = dialog([el('h2', {}, BOOSTER[b].name), el('p', {}, BOOSTER[b].text), el('p', {}, `Du hast ${save.sugar} Zucker.`),
         el('button', { class: 'btn ok wide', disabled: save.sugar < BOOSTER[b].price, on: () => { if (spend(BOOSTER[b].price)) { save.boosters[b]++; persist(); close(); this.renderTools(); this.pressTool(b); } } }, 'Kaufen ', sugar(BOOSTER[b].price)),
@@ -299,9 +302,9 @@ class Game {
   }
   private renderTools(): void {
     const t = (n: string, ic: IconName, on: () => void, count?: number, active = false, disabled = false) =>
-      el('button', { class: `tool ${active ? 'on' : ''}`, on, disabled }, icon(ic), n, count !== undefined && el('em', {}, count ? String(count) : '+'));
+      el('button', { class: `tool ${active ? 'on' : ''}`, on, disabled }, icon(ic), n, count !== undefined && el('em', {}, count || disabled ? String(count) : '+'));
     this.tools.replaceChildren(
-      t('Zurück', 'undo', () => this.undo(), undefined, false, !this.p.canUndo),
+      t('Zurück', 'undo', () => this.undo(), MAX_UNDO - this.undos, false, !this.p.canUndo || this.undos >= MAX_UNDO),
       t('Platz', 'plus', () => this.pressTool('slot'), save.boosters.slot),
       t('Greifer', 'grab', () => this.pressTool('grab'), save.boosters.grab, this.view.mode === 'grab'),
       t('Fliegen', 'fly', () => this.pressTool('fly'), save.boosters.fly, this.view.mode === 'fly'));
@@ -312,12 +315,12 @@ class Game {
     if (this.p.won) { this.win(); return; }
     if (!this.p.stuck) return;
     sfx.lose(); buzz([30, 60, 30]);
-    const canGrab = this.p.freeSlots() > 0;
+    const canGrab = this.p.freeSlots() > 0, undo = this.undos < MAX_UNDO, help = this.helps < MAX_HELP;
     const close = dialog([el('h2', {}, 'Festgelaufen'), el('p', {}, canGrab ? 'Kein Trupp kann gerade starten.' : 'Alle Nestplätze sind belegt und kein Trupp kommt weiter.'),
-      el('button', { class: 'btn ok wide', on: () => { close(); this.undo(); } }, icon('undo'), 'Einen Zug zurück'),
-      el('button', { class: 'btn wide', on: () => { close(); this.pressTool('slot'); } }, icon('plus'), `Zusatzplatz (${save.boosters.slot})`),
-      el('button', { class: 'btn wide', on: () => { close(); this.pressTool('fly'); } }, icon('fly'), `Flugameisen (${save.boosters.fly})`),
-      el('button', { class: 'btn wide', on: () => { close(); this.again(); } }, icon('again'), 'Neu starten')], () => this.undo());
+      undo && el('button', { class: 'btn ok wide', on: () => { close(); this.undo(); } }, icon('undo'), `Einen Zug zurück (${MAX_UNDO - this.undos})`),
+      help && el('button', { class: 'btn wide', on: () => { close(); this.pressTool('slot'); } }, icon('plus'), `Zusatzplatz (${save.boosters.slot})`),
+      help && el('button', { class: 'btn wide', on: () => { close(); this.pressTool('fly'); } }, icon('fly'), `Flugameisen (${save.boosters.fly})`),
+      el('button', { class: `btn wide ${undo ? '' : 'ok'}`, on: () => { close(); this.again(); } }, icon('again'), 'Neuer Versuch')], () => undo ? this.undo() : this.again());
   }
   private win(): void {
     this.ended = true;
@@ -347,5 +350,13 @@ class Game {
 };
 applyOptions();
 show('home');
+// Bestehende Spielstände einmalig auf die schwereren Level hinweisen.
+if (!save.seen.includes('schwer')) {
+  save.seen.push('schwer'); persist();
+  if (Object.keys(save.stars).length) {
+    const close = dialog([el('h2', {}, 'Jetzt wird es knifflig'), el('p', {}, 'Alle Level sind neu und deutlich schwerer. Pro Level gibt es drei Rücknahmen und zwei Hilfen. Deine Sterne und dein Zucker bleiben, und im Album kannst du jedes Level neu angehen.'),
+      el('button', { class: 'btn go wide', on: () => close() }, 'Los geht’s')]);
+  }
+}
 // Der Service Worker macht die Browser-Version offline spielbar; in der Android-App unnötig.
 if (import.meta.env.PROD && 'serviceWorker' in navigator && !location.hostname.endsWith('.androidplatform.net')) void navigator.serviceWorker.register('./sw.js').catch(() => {});

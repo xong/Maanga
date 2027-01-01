@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import data from '../src/data/levels.json';
 import { decode, encode } from '../src/core/codec';
 import { generate } from '../src/core/generator';
+import { botRate } from '../src/core/bots';
 import { Level, Puzzle } from '../src/core/puzzle';
 import { MOTIFS, motifFor, pageName } from '../src/data/motifs';
 import { fresh, parse } from '../src/core/save';
@@ -22,8 +23,8 @@ function solve(l: Level): Puzzle {
 const tiny = (cells: number[], cols: Level['cols'], extra: Partial<Level> = {}): Level => ({ name: 't', w: 3, h: 3, palette: ['r', 'b'], cells, ice: [], key: -1, cols, slots: 2, diff: 0, ...extra });
 
 describe('Kampagne', () => {
-  it('hat 490 lösbare Level mit stimmigen Truppgrößen', () => {
-    expect(levels.length).toBe(490);
+  it('hat 490 und 180 weitere lösbare Level mit stimmigen Truppgrößen', () => {
+    expect(levels.length).toBe(670);
     for (const l of levels) {
       l.palette.forEach((_, c) => {
         const need = l.cells.filter(v => v === c).length + l.ice.filter(i => l.cells[i] === c).length;
@@ -32,9 +33,13 @@ describe('Kampagne', () => {
       expect(solve(l).won).toBe(true);
     }
   });
+  it('fordert vorausplanende Testspieler', () => {
+    const rate = (d: number) => { const l = levels.filter((v, i) => i > 30 && v.diff === d).slice(0, 12); return l.reduce((a, v, i) => a + botRate(v, 2, 6, i), 0) / l.length; };
+    expect(rate(1)).toBeLessThan(.85); expect(rate(2)).toBeLessThan(.5); expect(rate(3)).toBeLessThan(.25);
+  }, 60000);
   it('übersteht Kodieren und Dekodieren', () => { for (const t of data as string[]) expect(encode(decode(t))).toBe(t); });
   it('erzeugt Endloslevel und Tagesbilder lösbar', () => {
-    for (const id of ['491', '640', '2027-01-01', '2027-02-28']) expect(solve(levelFor(id)).won).toBe(true);
+    for (const id of ['491', '671', '5000', '2027-01-01', '2027-02-28']) expect(solve(levelFor(id)).won).toBe(true);
     expect(dailyNo('2027-01-01')).not.toBe(dailyNo('2027-01-02'));
     expect(encode(generate(99, 3)!)).toBe(encode(generate(99, 3)!));
   });
@@ -85,5 +90,5 @@ describe('Regeln', () => {
 it('Spielstand: ungültige Daten werden verworfen, alte ergänzt', () => {
   expect(parse('kaputt')).toBeNull(); expect(parse('{"v":2}')).toBeNull();
   const s = fresh(); s.stars[1] = 3; expect(current(parse(JSON.stringify(s))!)).toBe(2);
-  expect([starsFor(0, 0), starsFor(3, 0), starsFor(9, 2)]).toEqual([3, 2, 1]);
+  expect([starsFor(0, 0), starsFor(1, 0), starsFor(1, 2)]).toEqual([3, 2, 1]);
 });
