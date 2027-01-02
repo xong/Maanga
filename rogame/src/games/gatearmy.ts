@@ -40,7 +40,7 @@ const f: Factory = c => {
 
   const G: Game = {
     instant: true, layout: () => v.fit(), start: () => stat(), state: () => sv, load: (s: Sv) => { ({ et, life, held, alle } = s); up = [...s.up]; auf(); },
-    tools: (): Tool[] => [{ icon: 'heart', label: held >= voll() ? 'Held bereit!' : 'Held', count: held >= voll() ? undefined : `${Math.floor(held / voll() * 100)} %`, active: held >= voll() && !wahl && !over, off: held < voll() || !!wahl || !!over, on: () => { if (held >= voll() && !wahl && !over) { raus(true); c.changed(); } } }],
+    tools: (): Tool[] => [{ icon: 'flag', label: held >= voll() ? 'Held bereit!' : 'Held', count: held >= voll() ? undefined : `${Math.floor(held / voll() * 100)} %`, active: held >= voll() && !wahl && !over, off: held < voll() || !!wahl || !!over, on: () => { if (held >= voll() && !wahl && !over) { raus(true); c.changed(); } } }],
     down: (a, b) => { if (over) return; const [p, q] = v.to(a, b); if (wahl) { const i = karteAn(p, q, wahl.length); if (i >= 0) nimm(i); return; } hold = true; x = clamp(p, 26, 334); }, move: a => { if (hold) x = clamp(v.to(a, 0)[0], 26, 334); }, up: () => { hold = false; },
     key: k => { if (wahl && +k >= 1 && +k <= wahl.length) nimm(+k - 1); else if (k === 'Enter' && held >= voll() && !wahl && !over) raus(true); },
     tick: d0 => {
