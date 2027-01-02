@@ -1,0 +1,23 @@
+import type { Factory, Game } from '../core/host';
+import { C, rr, txt } from '../core/draw';
+import { FIVE, SEVEN, SIX } from '../data/vocab';
+import { isWord } from '../core/words';
+import { Rng, hash } from '../core/rng';
+import { sfx } from '../core/audio';
+const KEYS = ['qwertzuiopü', 'asdfghjklöä', '>yxcvbnm<'], GR = '#2f9e62', YE = '#e0a81e', GY = '#73858f';
+const f: Factory = c => {
+  const list = [FIVE, SIX, SEVEN][c.diff], pool = new Rng(hash('wort' + c.diff)).shuffle([...new Set(list)].filter(isWord)), sol = pool[(c.level - 1) % pool.length], n = sol.length; let rows: string[] = [], cur = '', shake = 0, flip = 1, known: number[] = [];
+  const mark = (w: string) => { const o = new Array(n).fill(0), rest: string[] = []; for (let i = 0; i < n; i++) if (w[i] === sol[i]) o[i] = 2; else rest.push(sol[i]); for (let i = 0; i < n; i++) if (!o[i]) { const k = rest.indexOf(w[i]); if (k >= 0) { o[i] = 1; rest.splice(k, 1); } } return o; };
+  const wob = () => { sfx.no(); c.anim(260, p => { shake = Math.sin(p * 18) * (1 - p) * 8; }, undefined, false); };
+  const enter = () => { if (cur.length < n) { wob(); c.say('Da fehlen noch Buchstaben.'); return; } if (!isWord(cur)) { wob(); c.say('Dieses Wort kenne ich nicht.'); return; } c.commit(); rows.push(cur); cur = ''; flip = 0; c.anim(n * 110 + 150, p => { flip = p; }, () => { const w = rows[rows.length - 1]; if (w === sol) c.win(`Im ${rows.length}. Versuch gelöst.`); else if (rows.length >= 6) c.fail(`Gesucht war „${sol[0].toUpperCase() + sol.slice(1)}“.`); else sfx.put(); }); };
+  const type = (k: string) => { if (k === '<') cur = cur.slice(0, -1); else if (k === '>') { enter(); return; } else if (cur.length < n) cur += k; sfx.tap(); c.changed(); };
+  let L = { s: 0, x: 0, y: 0, kh: 0, ky: 0 }; const keyAt = (x: number, y: number) => { const r = Math.floor((y - L.ky) / L.kh); if (r < 0 || r > 2) return ''; const ks = keyRow(r); return ks.find(k => x >= k.x && x < k.x + k.w)?.k ?? ''; };
+  const keyRow = (r: number) => { const W = Math.min(c.w - 8, 560), u = W / 11, x0 = (c.w - W) / 2, a = KEYS[r]; if (r < 2) return [...a].map((k, i) => ({ k, x: x0 + i * u, w: u })); const sp = 2 * u; return [...a].map((k, i) => ({ k, x: i === 0 ? x0 : i === 8 ? x0 + W - sp : x0 + sp + (i - 1) * u, w: i === 0 || i === 8 ? sp : u })); };
+  const G: Game = { state: () => ({ rows, cur, known }), load: s => { rows = s.rows; cur = s.cur; known = s.known; }, layout: () => { const kh = Math.min(56, c.h * .1), ky = c.h - kh * 3 - 4; const s = Math.min(62, (c.w - 24) / n, (ky - 14) / 6); L = { s, x: (c.w - s * n) / 2, y: (ky - s * 6) / 2, kh, ky }; },
+    down: (x, y) => { const k = keyAt(x, y); if (k) type(k); }, key: k => { if (k === 'Enter') type('>'); else if (k === 'Backspace') type('<'); else if (/^[a-zäöü]$/i.test(k)) type(k.toLowerCase()); },
+    hint: () => { if (c.manual && rows.length === 1) { cur = sol; enter(); return true; } const i = [...sol].findIndex((_, j) => !known.includes(j) && !rows.some(w => w[j] === sol[j])); if (i < 0) return false; if (c.manual) { cur = list.find(w => w !== sol && isWord(w))!; enter(); return true; } c.changed(); known.push(i); c.say(`Buchstabe ${i + 1} ist ein ${sol[i].toUpperCase()}.`); return true; },
+    draw: () => { const { s, x, y } = L, best = new Map<string, number>(); rows.forEach((w, q) => { if (q < rows.length - 1 || flip >= 1) mark(w).forEach((m, i) => best.set(w[i], Math.max(best.get(w[i]) ?? 0, m))); });
+      for (let q = 0; q < 6; q++) { const w = rows[q] ?? (q === rows.length ? cur : ''), m = rows[q] ? mark(rows[q]) : null; for (let i = 0; i < n; i++) { const now = q === rows.length, ph = q === rows.length - 1 ? Math.max(0, Math.min(1, flip * (n * 110 + 150) / 150 - i * 110 / 150)) : 1, sh = m && ph >= .5, sq = m && ph < 1 ? Math.abs(1 - 2 * ph) : 1, X = x + i * s + 2.5 + (now ? shake : 0), Y = y + q * s + 2.5 + (s - 5) * (1 - sq) / 2; rr(X, Y, s - 5, (s - 5) * sq, 7, sh ? [GY, YE, GR][m[i]] : C.paper, sh ? undefined : w[i] ? C.soft : C.line, 2); const t = w[i] ?? (now && known.includes(i) ? sol[i] : ''); if (t && sq > .3) txt(t.toUpperCase(), X + (s - 5) / 2, Y + (s - 5) * sq / 2, s * .55 * sq, sh ? '#fff' : w[i] ? C.ink : C.line, { w: 780 }); } }
+      for (let r = 0; r < 3; r++) for (const k of keyRow(r)) { const b = best.get(k.k), Y = L.ky + r * L.kh; rr(k.x + 1.5, Y + 2, k.w - 3, L.kh - 5, 7, b === undefined ? C.paper : b === 2 ? GR : b === 1 ? YE : C.dark ? '#0a1419' : '#a9b8bf'); txt(k.k === '<' ? 'Löschen' : k.k === '>' ? 'Prüfen' : k.k.toUpperCase(), k.x + k.w / 2, Y + L.kh / 2 - 1, k.k === '<' || k.k === '>' ? 14 : 19, b === undefined ? C.ink : b ? '#fff' : C.dark ? '#5b707b' : '#eef3f5', { w: 700 }); } } }; return G;
+};
+export default f;

@@ -1,0 +1,26 @@
+import type { Factory, Game } from '../core/host';
+import { C, Grid, circ, ease, lerp, line, nb, rect, rr } from '../core/draw';
+import { sfx } from '../core/audio';
+import { Tab, pullBack, reach, sokoKey, unpackSoko } from '../core/sokogen';
+import { SOKO } from '../data/levels';
+const f: Factory = c => {
+  const L = SOKO[c.diff], raw = unpackSoko(L[(c.level - 1) % L.length]), turn = Math.floor((c.level - 1) / L.length) % 4;
+  // Nach dem letzten Level geht es gespiegelt weiter
+  const flip = (i: number) => { let x = i % raw.W, y = Math.floor(i / raw.W); if (turn & 1) x = raw.W - 1 - x; if (turn & 2) y = raw.H - 1 - y; return y * raw.W + x; }, W = raw.W, H = raw.H, N = W * H, D = [1, -1, W, -W], wall = raw.wall.map((_, i) => raw.wall[flip(i)]), goal = raw.goal.map(flip), gr = new Grid(W, H);
+  let tab: Tab | null = null;
+  let box = raw.box.map(flip), me = flip(raw.me), pushes = 0, face = 1, mv: { a: number; b: number; bx: number; p: number } | null = null, route: number[] = [];
+  const stat = () => c.status(`${pushes} ${pushes === 1 ? 'Schub' : 'Schübe'}`), check = () => { if (box.every(b => goal.includes(b))) c.win(`Mit ${pushes} Schüben gelöst.`); };
+  const go = (d: number, dur = 95): boolean => { const a = me + d, k = box.indexOf(a); face = d; if (wall[a] || (k >= 0 && (wall[a + d] || box.includes(a + d)))) { sfx.no(); return false; } if (k >= 0) c.commit(); else c.changed(); if (k >= 0) { box[k] = a + d; pushes++; goal.includes(a + d) ? sfx.good() : sfx.slide(); stat(); } mv = { a: me, b: a, bx: k >= 0 ? k : -1, p: 0 }; me = a; c.anim(dur, p => { if (mv) mv.p = p; }, () => { mv = null; check(); if (!c.ended && route.length) go(route.shift()!, 55); }); return true; };
+  const walk = (i: number) => { const pv = new Int32Array(N).fill(-1), q = [me]; pv[me] = me; for (const x of q) for (const d of D) { const j = x + d; if (pv[j] < 0 && !wall[j] && !box.includes(j)) { pv[j] = x; q.push(j); } } if (pv[i] < 0) return null; const o: number[] = []; for (let x = i; x !== me; x = pv[x]) o.unshift(x - pv[x]); return o; };
+  let d0: [number, number] | null = null; const swipe = (dx: number, dy: number) => Math.abs(dx) > Math.abs(dy) ? Math.sign(dx) : Math.sign(dy) * W;
+  const G: Game = { start: stat, state: () => ({ box, me, pushes }), load: s => { box = s.box; me = s.me; pushes = s.pushes; route = []; mv = null; stat(); }, layout: () => { gr.fit(4, 2, c.w - 8, c.h - 6, 62); },
+    down: (x, y) => { d0 = [x, y]; }, move: (x, y) => { if (!d0 || c.busy) return; const dx = x - d0[0], dy = y - d0[1]; if (Math.hypot(dx, dy) > 32) { route = []; go(swipe(dx, dy)); d0 = [x, y]; (G as { sw?: boolean }).sw = true; } },
+    up: (x, y) => { const sw = (G as { sw?: boolean }).sw; (G as { sw?: boolean }).sw = false; if (!d0 || sw) { d0 = null; return; } d0 = null; if (c.busy) return; const i = gr.at(x, y); if (i < 0 || i === me) return; if (D.includes(i - me)) { go(i - me); return; } const w = !wall[i] && !box.includes(i) ? walk(i) : null; if (w) { route = w; go(route.shift()!, 55); } else { const dx = x - gr.cx(me), dy = y - gr.cy(me); if (Math.min(Math.abs(dx), Math.abs(dy)) < gr.s * .5) go(swipe(dx, dy)); } },
+    key: k => { const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -W, ArrowDown: W }[k]; if (d) { route = []; go(d); } },
+    hint: () => { tab ??= pullBack(wall, W, goal, 120000).tab; const e = tab.get(sokoKey(box, reach(wall, W, box, me).m)); if (!e) { c.say('Von hier kenne ich keinen Weg. Nimm einen oder mehrere Züge zurück.'); return true; } if (e.from < 0) return false; const w = walk(e.from - e.dir); if (!w) return false; route = [...w, e.dir]; go(route.shift()!, 55); return true; },
+    draw: () => { const s = gr.s; for (let i = 0; i < N; i++) { const x = gr.px(i), y = gr.py(i); if (wall[i]) { if (nb(i, W, H, true).some(j => !wall[j])) { rr(x, y, s, s, 4, C.dark ? '#33505e' : '#7e95a1'); rr(x + 1, y + 1, s - 2, s * .78, 4, C.dark ? '#44687a' : '#9bb0ba'); } } else rect(x, y, s, s, C.dark ? '#1a2b33' : '#f2ece0'); }
+      goal.forEach(i => { circ(gr.cx(i), gr.cy(i), s * .2, null, C.green, 3); circ(gr.cx(i), gr.cy(i), s * .07, C.green); });
+      box.forEach((b, k) => { let x = gr.px(b), y = gr.py(b); if (mv && mv.bx === k) { x = lerp(gr.px(mv.b), x, mv.p); y = lerp(gr.py(mv.b), y, mv.p); } const on = goal.includes(b); rr(x + 3, y + 3, s - 6, s - 6, 5, on ? '#1f7a50' : '#a8672a'); rr(x + 3, y + 3, s - 6, s - 10, 5, on ? '#3bb47d' : '#d98f45'); line(x + s * .25, y + s * .22, x + s * .75, y + s * .68, on ? '#1f7a50' : '#a8672a', 2.5); line(x + s * .75, y + s * .22, x + s * .25, y + s * .68, on ? '#1f7a50' : '#a8672a', 2.5); });
+      const p = mv ? ease(mv.p) : 1, x = mv ? lerp(gr.cx(mv.a), gr.cx(mv.b), p) : gr.cx(me), y = mv ? lerp(gr.cy(mv.a), gr.cy(mv.b), p) : gr.cy(me), fx = Math.abs(face) === 1 ? face : 0, fy = Math.abs(face) > 1 ? Math.sign(face) : 0; circ(x, y + s * .06, s * .33, '#1b4fae'); circ(x, y, s * .32, '#3f83f0'); for (const q of [-1, 1]) { circ(x + fx * s * .13 + (fy ? q * s * .12 : 0), y + fy * s * .1 - s * .04 + (fx ? q * s * .09 : 0), s * .085, '#fff'); circ(x + fx * s * .16 + (fy ? q * s * .12 : 0), y + fy * s * .13 - s * .04 + (fx ? q * s * .09 : 0), s * .045, '#13262f'); } } }; return G;
+};
+export default f;
