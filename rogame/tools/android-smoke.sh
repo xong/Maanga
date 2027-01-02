@@ -30,6 +30,9 @@ tapnode() {
   read -r x1 y1 x2 y2 <<< "$b"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
 }
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+# Der Startbildschirm des Emulators hängt beim Hochfahren manchmal dauerhaft, seine Meldung verdeckt dann die App.
+# Dialoge daher ausblenden; ob Rogame selbst hängt oder abstürzt, zeigt am Ende das Log.
+adb shell settings put global hide_error_dialogs 1; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null || true
 adb logcat -c
 launch
 expect 1-start 'text="Rogame"'
@@ -58,7 +61,7 @@ adb shell input keyevent BACK; sleep 3
 if adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q $PKG; then echo "::error::Zurück beendet die App nicht"; exit 1; fi
 adb logcat -d > smoke/logcat.txt
 # Nur Abstürze der App selbst zählen, nicht die der Testwerkzeuge
-if grep -E "Process: $PKG|chromium.*(Uncaught|SyntaxError)" smoke/logcat.txt; then echo "::error::Fehler im Log"; exit 1; fi
+if grep -E "Process: $PKG|ANR in $PKG|chromium.*(Uncaught|SyntaxError)" smoke/logcat.txt; then echo "::error::Fehler im Log"; exit 1; fi
 echo "::notice::WebView $(adb shell dumpsys package com.google.android.webview | grep -m1 versionName | tr -d ' ')"
 # Kleine Bilder ins Protokoll, damit man sie auch ohne Artefakt-Zugriff ansehen kann
 command -v convert > /dev/null || sudo apt-get install -y -qq imagemagick > /dev/null
