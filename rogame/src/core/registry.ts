@@ -9,9 +9,12 @@ export type Kind = 'level' | 'score' | 'versus';
 export interface Meta {
   id: string; name: string; cat: Cat; kind: Kind; goal: string; rules: string[]; icon: string; also?: string;
   /** Namen der Stufen; leer = keine Auswahl */ diffs?: string[]; /** zu zweit spielbar */ two?: boolean; undo?: boolean; hint?: boolean; hover?: boolean;
+  /** Nummer der Stufe, die endlos läuft und Punkte statt Level zählt */ endless?: number;
 }
 export const DIFFS: Record<Kind, string[]> = { level: ['Leicht', 'Mittel', 'Schwer', 'Experte'], score: [], versus: ['Leicht', 'Mittel', 'Stark', 'Meister'] };
 export const diffsOf = (m: Meta) => m.diffs ?? DIFFS[m.kind];
+/** Art einer Runde in einer bestimmten Stufe */
+export const kindOf = (m: Meta, d: number): Kind => m.endless === d ? 'score' : m.kind;
 import { LIST } from './list';
 export const GAMES: Meta[] = LIST;
 export const byId = new Map(GAMES.map(m => [m.id, m]));

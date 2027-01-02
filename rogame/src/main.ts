@@ -1,7 +1,7 @@
 import '@fontsource-variable/bricolage-grotesque/wght.css';
 import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
 import './style.css';
-import { byId, CATS, Cat, GAMES, Meta, diffsOf, loadGame } from './core/registry';
+import { byId, CATS, Cat, GAMES, Meta, diffsOf, kindOf, loadGame } from './core/registry';
 import { exportSave, gs, importSave, loadRun, persist, save, saveRun, today, wipe } from './core/save';
 import { Host, Result, levelSeed } from './core/host';
 import { Rng, hash } from './core/rng';
@@ -69,8 +69,8 @@ function hub(): void {
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 function record(m: Meta, d: number): string {
   const s = gs(m.id), D = diffsOf(m);
-  if (m.kind === 'level') return s.best[`t${d}`] ? `Bestzeit ${fmt(s.best[`t${d}`])}` : D.length ? 'Noch nicht gelöst' : `${s.wins} gelöst`;
-  if (m.kind === 'score') return s.best[`s${d}`] ? `Rekord ${s.best[`s${d}`].toLocaleString('de')}` : 'Noch kein Rekord';
+  if (kindOf(m, d) === 'level') return s.best[`t${d}`] ? `Bestzeit ${fmt(s.best[`t${d}`])}` : D.length ? 'Noch nicht gelöst' : `${s.wins} gelöst`;
+  if (kindOf(m, d) === 'score') return s.best[`s${d}`] ? `Rekord ${s.best[`s${d}`].toLocaleString('de')}` : 'Noch kein Rekord';
   return s.best[`w${d}`] ? `${s.best[`w${d}`]} Siege` : 'Noch kein Sieg';
 }
 function intro(m: Meta): void {
@@ -83,7 +83,7 @@ function intro(m: Meta): void {
       el('p', { class: 'rec' }, mode === '2p' ? 'Ihr spielt abwechselnd an einem Gerät.' : record(m, d)));
     go.replaceChildren(
       ...(run ? [btn('Weiterspielen', () => { close(); void open(m, run.diff, run.mode, run.level, true); }, 'main wide', icon('play', true))] : []),
-      btn(m.kind === 'level' ? (run ? `Neu: Level ${s.lv[d]}` : `Level ${s.lv[d]} spielen`) : run ? 'Neues Spiel' : 'Spielen', () => { close(); void open(m, d, mode, s.lv[d]); }, run ? 'wide' : 'main wide'));
+      btn(kindOf(m, d) === 'level' ? (run ? `Neu: Level ${s.lv[d]}` : `Level ${s.lv[d]} spielen`) : run ? 'Neues Spiel' : 'Spielen', () => { close(); void open(m, d, mode, s.lv[d] ?? 1); }, run ? 'wide' : 'main wide'));
   };
   const fav = el('button', { class: 'ib' + (save.fav.includes(m.id) ? ' on' : ''), label: 'Favorit', on: () => { const on = !save.fav.includes(m.id); save.fav = on ? [...save.fav, m.id] : save.fav.filter(x => x !== m.id); persist(); fav.classList.toggle('on', on); sfx.tap(); } }, icon('heart', true));
   const close = sheet([el('div', { class: 'ih' }, art(m), el('div', {}, el('h2', {}, m.name), el('p', {}, m.goal)), fav), body, go, el('details', { attrs: s.plays ? {} : { open: '' } }, el('summary', {}, 'So geht es'), ruleList(m))], () => { if (!host) hub(); }, 'intro');
@@ -93,19 +93,19 @@ const ruleList = (m: Meta) => el('ul', { class: 'rules' }, ...m.rules.map(t => e
 
 // ---------------------------------------------------------------- Spiel
 async function open(m: Meta, diff: number, mode: string, level: number, resume = false, seed?: number): Promise<Host | null> {
-  const s = gs(m.id), D = diffsOf(m), run = resume ? loadRun(m.id) : null; if (!resume && !TEST) saveRun(m.id, null);
+  const s = gs(m.id), D = diffsOf(m), run = resume ? loadRun(m.id) : null, kd = kindOf(m, diff); if (!resume && !TEST) saveRun(m.id, null);
   s.d = diff; s.m = mode; save.recent = [m.id, ...save.recent.filter(x => x !== m.id)].slice(0, 12); persist();
   host?.close(); host = null; backs = []; kruemel = false; document.title = `${m.name} · Rogame`;
   const score = el('div', { class: 'score' }), best = gs(m.id).best[`s${diff}`] ?? 0;
-  const sub = mode === '2p' ? 'Zu zweit' : [m.kind === 'level' ? `Level ${level}` : '', D[diff] ?? ''].filter(Boolean).join(' · ');
-  const restart = () => { const again = () => void open(m, diff, mode, level, false, host?.seed); if (host && !host.ended && (host.score > 0 || host.canUndo)) ask('Von vorn beginnen?', 'Der Stand dieser Runde geht verloren.', 'Von vorn', again); else again(); };
+  const sub = mode === '2p' ? 'Zu zweit' : [kd === 'level' ? `Level ${level}` : '', D[diff] ?? ''].filter(Boolean).join(' · ');
+  const restart = () => { const again = () => void open(m, diff, mode, level, false, host?.seed); if (host && !host.ended && (host.score > 0 || host.begun)) ask('Von vorn beginnen?', 'Der Stand dieser Runde geht verloren.', 'Von vorn', again); else again(); };
   const box = el('div', { class: 'playbox' });
   app.replaceChildren(el('header', { class: 'bar' }, el('button', { class: 'ib', label: 'Zur Übersicht', on: () => { sfx.tap(); leave(); } }, icon('back')), el('div', { class: 'ttl' }, el('b', {}, m.name), el('span', {}, sub)), score, el('button', { class: 'ib', label: 'Regeln', on: () => rules(m) }, icon('help')), el('button', { class: 'ib', label: 'Von vorn', on: restart }, icon('again'))), box);
   let f; try { f = await loadGame(m.id); } catch (e) { console.error(e); toast('Das Spiel ließ sich nicht laden.'); hub(); return null; }
   if (!box.isConnected) return null;
   const load = el('div', { class: 'load' }, 'Wird vorbereitet …'); if (!TEST) { box.append(load); await new Promise(r => setTimeout(r, 30)); load.remove(); if (!box.isConnected) return null; }
-  const h = new Host(m, diff, mode, level, run?.seed ?? seed ?? (m.kind === 'level' ? levelSeed(m.id, diff, level) : (Math.random() * 2 ** 31) | 0), box, TEST); host = h;
-  h.onScore = () => { if (m.kind === 'score') score.replaceChildren(el('b', {}, h.score.toLocaleString('de')), el('span', {}, best ? `Rekord ${best.toLocaleString('de')}` : 'Punkte')); };
+  const h = new Host(m, diff, mode, level, run?.seed ?? seed ?? (kd === 'level' ? levelSeed(m.id, diff, level) : (Math.random() * 2 ** 31) | 0), box, TEST); host = h;
+  h.onScore = () => { if (kd === 'score') score.replaceChildren(el('b', {}, h.score.toLocaleString('de')), el('span', {}, best ? `Rekord ${best.toLocaleString('de')}` : 'Punkte')); };
   h.onEnd = r => setTimeout(() => { if (host === h) result(m, h, r); }, TEST ? 0 : h.calm ? 300 : 1000);
   h.begin(f, run); return h;
 }
@@ -115,12 +115,12 @@ function hostPause(p: boolean): void { if (host) host.paused = p; }
 function ask(t: string, d: string, yes: string, then: () => void): void { hostPause(true); const close = sheet([el('h2', {}, t), el('p', {}, d), btn(yes, () => { close(); then(); }, 'main wide'), btn('Abbrechen', () => { close(); hostPause(false); }, 'wide')], () => hostPause(false)); }
 function result(m: Meta, h: Host, r: Result): void {
   const again = (lv = h.level, same = false) => { close(); void open(m, h.diff, h.mode, lv, false, same ? h.seed : undefined); };
-  const s = gs(m.id), D = diffsOf(m);
+  const s = gs(m.id), D = diffsOf(m), kd = kindOf(m, h.diff);
   const close = sheet([el('div', { class: 'res ' + r.kind }, el('h2', {}, r.title),
-    m.kind === 'score' && el('div', { class: 'big' }, h.score.toLocaleString('de')), m.kind === 'score' && !r.best && el('p', { class: 'rec' }, record(m, h.diff)), !!r.text && el('p', {}, r.text)),
+    kd === 'score' && el('div', { class: 'big' }, h.score.toLocaleString('de')), kd === 'score' && !r.best && el('p', { class: 'rec' }, record(m, h.diff)), !!r.text && el('p', {}, r.text)),
     el('div', { class: 'acts' },
-      r.kind === 'level' ? btn(m.id === 'golf' && h.level >= 18 ? 'Neue Runde ab Bahn 1' : `Weiter zu Level ${h.level + 1}`, () => again(m.id === 'golf' && h.level >= 18 ? 1 : h.level + 1), 'main wide', icon('play', true)) : btn(m.kind === 'level' ? 'Noch einmal versuchen' : 'Noch einmal', () => again(h.level, m.kind === 'level'), 'main wide', icon('again')),
-      r.kind === 'level' && h.diff < D.length - 1 && s.wins % 3 === 0 && btn(`Schwerer: ${D[h.diff + 1]}`, () => { close(); void open(m, h.diff + 1, h.mode, s.lv[h.diff + 1]); }, 'wide'),
+      r.kind === 'level' ? btn(m.id === 'golf' && h.level >= 18 ? 'Neue Runde ab Bahn 1' : `Weiter zu Level ${h.level + 1}`, () => again(m.id === 'golf' && h.level >= 18 ? 1 : h.level + 1), 'main wide', icon('play', true)) : btn(kd === 'level' ? 'Noch einmal versuchen' : 'Noch einmal', () => again(h.level, kd === 'level'), 'main wide', icon('again')),
+      r.kind === 'level' && h.diff < D.length - 1 && h.diff + 1 !== m.endless && s.wins % 3 === 0 && btn(`Schwerer: ${D[h.diff + 1]}`, () => { close(); void open(m, h.diff + 1, h.mode, s.lv[h.diff + 1]); }, 'wide'),
       btn('Spielfeld ansehen', () => { close(); }, 'quiet wide'), btn('Zur Übersicht', () => { close(); hub(); }, 'wide'))], () => hub());
 }
 

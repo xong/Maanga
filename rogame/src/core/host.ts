@@ -128,6 +128,7 @@ export class Host {
   /** Änderung ohne eigenen Zurück-Schritt. */
   changed(): void { this.touched = true; this.saveAt = this.clock + 400; this.dirty = true; this.refreshSoon(); }
   private snap(): string { return JSON.stringify([this.game.state!(), this.rng.s, this.score]); }
+  /** Es gibt etwas zu verlieren */ get begun(): boolean { return this.touched; }
   get canUndo(): boolean { return this.hist.length > 0 && this.meta.undo !== false; }
   undo(): void {
     if (!this.canUndo || this.lock || this.ended) return; const [s, r, sc] = JSON.parse(this.hist.pop()!);
